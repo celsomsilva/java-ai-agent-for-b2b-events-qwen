@@ -15,6 +15,88 @@ import java.util.Objects;
  */
 public final class PromptBuilder {
 
+
+
+    static String eventDate(Event event) {
+        return java.time.format.DateTimeFormatter
+                .ofPattern("MMMM d, uuuu", java.util.Locale.ENGLISH)
+                .format(event.getDate());
+    }
+
+    private static String context(Lead lead, Event event) {
+        return """
+                Event: %s
+                Date: %s
+                Location: %s
+                Role: %s
+                Company: %s
+                Employees: %d
+                """.formatted(
+                        event.getName(),
+                        eventDate(event),
+                        event.getLocation(),
+                        lead.getRole(),
+                        lead.getCompany(),
+                        lead.getCompanySize()
+                );
+    }
+
+    static List<Message> profile(Lead lead, Event event) {
+
+        return List.of(
+                new Message(
+                        "system",
+                        "You advise a cybersecurity event organizer. "
+                        + "Write in plain English."
+                ),
+
+                new Message(
+                        "user",
+                        context(lead, event) + """
+                        Suggest topics connected to daily work in this industry.
+                        For healthcare, consider patient records and continuity of care.
+                        Return a JSON object with these fields:
+                        priorities: two different business goals, 4 to 9 words each.
+                        interests: two specific cybersecurity practices, 3 to 7 words each.
+                        angle: one short question about an operational trade-off.
+                        Do not claim the company has specific problems.
+                        """
+                )
+        );
+    }
+
+    static String opening(Lead lead) {
+        return "We could explore how "
+                + lead.getCompany() + " can ";
+    }
+
+    static List<Message> invitation(
+            Lead lead,
+            Event event,
+            LeadProfile profile
+    ) {
+
+        return List.of(
+                new Message(
+                        "system",
+                        "You write concise invitations in plain English."
+                ),
+
+                new Message(
+                        "user",
+                        context(lead, event) + """
+                        Topic: %s
+                        Complete this sentence: "%s..."
+                        Mention a daily task. Use fewer than 18 words.
+                        Return only the full sentence, ending with a period.
+                        """.formatted(
+                                profile.interests().get(0),
+                                opening(lead)
+                        )
+                )
+        );
+    }
+
     /**
      * Utility class.
      */

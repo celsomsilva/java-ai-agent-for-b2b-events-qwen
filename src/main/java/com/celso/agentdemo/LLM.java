@@ -4,11 +4,20 @@ package com.celso.agentdemo;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.http.HttpTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+
+import java.time.Duration;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 
 import java.util.List;
 
@@ -51,10 +60,21 @@ public class LLM {
      */
 	
 
-    private static final String LLAMA_ENDPOINT =
-            "http://localhost:8080/v1/completions";
+    private final URI endpoint;
 
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    public LLM() {
+        this(URI.create("http://localhost:8080"));
+    }
+
+    LLM(URI server) {
+        this.endpoint = server.resolve("/v1/chat/completions");
+    }
+
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+            
     private final ObjectMapper mapper = new ObjectMapper();
     
     
@@ -63,16 +83,47 @@ public class LLM {
      * Public API (equivalent to the OpenAI SDK)
      */
      
-    public String generateResponse(List<Message> messages) {
+	public String generateResponse(List<Message> messages) {
 
-	String prompt = PromptBuilder.build(messages);
+	    return chat(messages, 96, null);
+	}
+	
+	
+	LeadProfile generateProfile(List<Message> messages) {
+
+	    String json = chat(messages, 192, profileFormat());
+
+	    try {
+		LeadProfile profile = mapper
+		        .readerFor(LeadProfile.class)
+		        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+		        .readValue(json);
+
+		if (profile == null) {
+		    throw new IllegalStateException("Empty profile.");
+		}
+
+		return profile;
+
+	    } catch (IOException e) {
+		throw new IllegalStateException(
+		        "Invalid or incomplete profile.", e);
+	    }
+	}
 	
 
-        String requestBody = buildRequestBody(prompt);
+	private String chat(
+		List<Message> messages,
+		int maxTokens,
+		Map<String, ?> format
+	) {
 
-        try {
+	    String requestBody = buildRequestBody(messages, maxTokens, format);
+
+
+	    try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(LLAMA_ENDPOINT))
+                    .uri(endpoint)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();
@@ -80,40 +131,132 @@ public class LLM {
             HttpResponse<String> response =
                     httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException(
+                        "llama-server returned HTTP " + response.statusCode()
+                );
+            }
+            
             return parseResponse(response.body());
 
-        } catch (Exception e) {
-            throw new RuntimeException("Error while calling local TinyLLaMA", e);
+        
+
+        } catch (HttpConnectTimeoutException e) {
+
+            throw new IllegalStateException(
+                    "Connection to llama-server timed out.", e
+            );
+
+        } catch (HttpTimeoutException e) {
+
+            throw new IllegalStateException(
+                    "llama-server response timed out.", e
+            );
+
+        } catch (ConnectException e) {
+
+            throw new IllegalStateException(
+                    "Cannot connect to llama-server at " + endpoint, e
+            );
+
+        } catch (IOException e) {
+
+            throw new IllegalStateException(
+                    "Communication error with llama-server.", e
+            );
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+
+            throw new IllegalStateException(
+                    "Request interrupted.", e
+            );
         }
     }
+    
+    
+    
+      private JsonNode buildChatMessages(List<Message> messages) {
+
+      var chatMessages = mapper.createArrayNode();
+
+      for (Message message : messages) {
+
+          chatMessages.addObject()
+                  .put("role", message.role())
+                  .put("content", message.content());
+      }
+
+      return chatMessages;
+     }
 
 
     /*
-     *  JSON request (proper escaping, only here)	
+     * Builds the Chat Completions request body.
      */
-    private static String buildRequestBody(String prompt) {
-        return """
-        {
-          "model": "local",
-          "prompt": %s,
-          "max_tokens": 64,
-          "temperature": 0.0,
-          "stop": [
-         	   "user:",
-    		   "system:",
-    		   "assistant:"
-		  ]
-        }
-        """.formatted(jsonEscape(prompt));
-    }
+    private String buildRequestBody(
+            List<Message> messages,
+            int maxTokens,          
+            Map<String, ?> format   
+    ) {
 
-    private static String jsonEscape(String s) {
-        return "\"" + s
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n") + "\"";
+        var body = mapper.createObjectNode();
+
+        body.put("model", "local-qwen");
+        body.set("messages", buildChatMessages(messages));
+        body.put("max_tokens", maxTokens);
+        body.put("temperature", 0.0);
+        body.put("stream", false);
+
+        if (format != null) { 
+            body.set("response_format", mapper.valueToTree(format));
+        }
+
+        return body.toString();
     }
     
+    
+
+    private static Map<String, ?> profileFormat() {
+
+        var text = Map.of(
+                "type", "string"
+        );
+
+        var pair = Map.of(
+                "type", "array",
+                "items", text,
+                "minItems", 2,
+                "maxItems", 2
+        );
+
+        Map<String, Object> fields = new LinkedHashMap<>();
+
+        fields.put("priorities", pair);
+        fields.put("interests", pair);
+        fields.put("angle", text);
+
+        var schema = Map.of(
+                "type", "object",
+                "properties", fields,
+                "required", List.of(
+                        "priorities",
+                        "interests",
+                        "angle"
+                ),
+                "additionalProperties", false
+        );
+
+        return Map.of(
+                "type", "json_schema",
+                "json_schema", Map.of(
+                        "name", "lead_profile",
+                        "strict", true,
+                        "schema", schema
+                )
+        );
+    }   
 
     /*
      *  Response parsing (REPLACES the OpenAI SDK)	
@@ -127,16 +270,33 @@ public class LLM {
             throw new IllegalStateException("Missing or empty 'choices' in LLaMA response");
         }
 
-        JsonNode textNode = choices.get(0).get("text");
-        if (textNode == null || textNode.isNull()) {
-            throw new IllegalStateException("Missing 'text' field in LLaMA choice");
+        JsonNode choice = choices.get(0);
+
+        String finishReason = choice.path("finish_reason").asText(""); 
+
+        if ("length".equals(finishReason)) {
+            throw new IllegalStateException(
+                    "Token limit reached. Partial response discarded."
+            );
         }
 
-        return textNode.asText().trim();
+        if (!"stop".equals(finishReason)) {
+            throw new IllegalStateException(
+                    "Missing or unexpected finish_reason."
+            );
+        }
 
-    } catch (Exception e) {
-        throw new RuntimeException("Failed to parse LLaMA response", e);
-    }
-}
+	JsonNode content = choice.path("message").path("content");
+
+        if (!content.isTextual() || content.asText().isBlank()) {
+            throw new IllegalStateException("Missing, invalid or empty chat response.");
+        }
+
+	return content.asText().strip();
+
+    } catch (IOException e) {
+        throw new IllegalStateException("Invalid chat response.", e);
+      }
+   }
 
 }

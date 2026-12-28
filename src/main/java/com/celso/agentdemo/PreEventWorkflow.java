@@ -2,45 +2,48 @@ package com.celso.agentdemo;
 
 import java.time.LocalDateTime;
 
-/**
- * PreEventWorkflow
- *
- * Simulates the pre-event engagement sequence
- * used to increase attendance and reduce
- * no-show rates.
- */
+
+
+import java.util.List;
+
 public class PreEventWorkflow {
 
-    public void execute(
+    public List<Interaction> execute(
             DatabaseManager db,
-            long leadId
+            long leadId,
+            Event event,
+            String invitation
     ) {
 
-        db.saveInteraction(
+        LocalDateTime day = event.getDate().atTime(9, 0);
+
+        List<Interaction> interactions = List.of(
+
                 new Interaction(
                         leadId,
                         "INVITATION",
-                        "Invitation sent to cybersecurity event.",
-                        LocalDateTime.now()
-                )
-        );
+                        invitation,
+                        day.minusDays(30)
+                ),
 
-        db.saveInteraction(
                 new Interaction(
                         leadId,
                         "REMINDER_7_DAYS",
-                        "Event starts in one week.",
-                        LocalDateTime.now()
-                )
-        );
+                        event.getName() + " starts in one week.",
+                        day.minusDays(7)
+                ),
 
-        db.saveInteraction(
                 new Interaction(
                         leadId,
                         "REMINDER_1_DAY",
-                        "Event starts tomorrow.",
-                        LocalDateTime.now()
+                        event.getName() + " starts tomorrow.",
+                        day.minusDays(1)
                 )
         );
+
+        interactions.forEach(db::saveInteraction);
+
+        return interactions;
     }
+
 }

@@ -2,45 +2,48 @@ package com.celso.agentdemo;
 
 import java.time.LocalDateTime;
 
-/**
- * PostEventWorkflow
- *
- * Simulates the post-event commercial follow-up
- * sequence used to convert engaged leads into
- * scheduled sales meetings.
- */
+import java.util.List;
+
+
+
 public class PostEventWorkflow {
 
-    public void execute(
+    public List<Interaction> execute(
             DatabaseManager db,
-            long leadId
+            long leadId,
+            Event event
     ) {
 
-        db.saveInteraction(
+        LocalDateTime day = event.getDate().atTime(9, 0);
+
+        List<Interaction> interactions = List.of(
+
                 new Interaction(
                         leadId,
                         "THANK_YOU",
-                        "Thank-you message sent after event attendance.",
-                        LocalDateTime.now()
-                )
-        );
+                        "Thank you for attending the "
+                                + event.getName() + ".",
+                        day.plusDays(1)
+                ),
 
-        db.saveInteraction(
                 new Interaction(
                         leadId,
                         "FOLLOW_UP",
-                        "Personalized follow-up sent based on event interest.",
-                        LocalDateTime.now()
-                )
-        );
+                        "Which topics from the event would you like to explore?",
+                        day.plusDays(3)
+                ),
 
-        db.saveInteraction(
                 new Interaction(
                         leadId,
                         "MEETING_INVITATION",
-                        "Invitation sent to schedule a product demonstration.",
-                        LocalDateTime.now()
+                        "Would you like to schedule a product demonstration?",
+                        day.plusDays(7)
                 )
         );
+
+        interactions.forEach(db::saveInteraction);
+
+        return interactions;
     }
+
 }

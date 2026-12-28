@@ -263,6 +263,26 @@ public class DatabaseManager {
 	    }
 	}
 	
+	
+	
+	public void updateLeadStatus(long leadId, LeadStatus status) {
+            String sql = "UPDATE lead SET status = ? WHERE id = ?";
+
+            try (Connection conn = getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+                stmt.setString(1, status.name());
+                stmt.setLong(2, leadId);
+	
+                if (stmt.executeUpdate() != 1) {
+                    throw new IllegalStateException("Unknown lead ID " + leadId);
+                }
+ 
+          } catch (SQLException e) {
+                throw new IllegalStateException("Failed to update lead status", e);
+          }
+        }
+	
 	/**
 	 * Prints all leads currently stored in the database.
 	 *

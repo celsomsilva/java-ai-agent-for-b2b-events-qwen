@@ -1,7 +1,7 @@
 package com.celso.agentdemo;
 
 import java.util.List;
-import java.time.LocalDateTime;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 
 /**
@@ -46,428 +46,315 @@ public class AgentDemo {
 
     private static final int HOT_THRESHOLD = 60;
     private static final int WARM_THRESHOLD = 35;
-
+    
+    
+    
+       /**
+     * Runs the event simulation or prints the stored history.
+     * With {@code --history}, the program skips lead creation and model requests.
+     *
+     * @param args command-line arguments, optionally including {@code --history}
+     */
     public static void main(String[] args) {
-    
-        DatabaseManager db = new DatabaseManager();
 
+	    DatabaseManager db = new DatabaseManager();
 
-        db.initializeDatabase();
+	    if (List.of(args).contains("--history")) {
 
-        System.out.println("Database initialized.");
-        
-                
-        // Uncomment for clean demo executions
-	 db.clearAllData();
+		db.initializeDatabase();
 
-        try {
+		db.printAllLeads();
+		db.printAllInteractions();
+		db.printAllMeetings();
 
-            Lead lead = new Lead(
-                    "Carlos Silva",
-                    "CTO",
-                    "Example Healthcare",
-                    800
-            );
+		return;
+	    }
 
-            LeadQualification qualification = classifyLead(lead);
-            
-            long leadId = db.saveLead(
-		lead,
-		qualification,
-		LeadStatus.CAPTURED
-	    );
-	    
-	    
-   	    System.out.println("Lead persisted successfully.");
-	    
-	    db.printAllLeads();	    
-	    
-	    PreEventWorkflow workflow =  new PreEventWorkflow();
-	    workflow.execute(db, leadId);
-	    
-	    
-	    PostEventWorkflow postEventWorkflow = new PostEventWorkflow();
-	    postEventWorkflow.execute(db, leadId);	    
-	    
-	    db.printAllInteractions();
-	    
-	    
-	    db.saveMeeting(
-	        new Meeting(leadId,
-                    LocalDateTime.now()
-                        .plusDays(3),
-                    "SCHEDULED"
-                )
-	    );
-
-	    db.printAllMeetings();
-	    
-	    
-	    
 	    Event event = new Event(
-                "Cybersecurity Executive Summit",
-                LocalDate.now().plusDays(30),
-                "Sao Paulo"
-            );	    
-            
+		    "Web Summit",
+		    LocalDate.now().plusDays(30),
+		    "Lisbon, Portugal"
+	    );
 
+	    Lead lead = new Lead(
+		    "Emily Carter",
+		    "CTO",
+		    "Example Healthcare",
+		    800
+	    );
 
-            LLM llm = new LLM();
+	    run(db, new LLM(), event, lead, System.out);
+	}
 
-            String enrichment = enrichLead(llm, lead);
+	/**
+	* Simulates one lead's participation in the event.
+	* Stores six interactions and one meeting under the ID assigned
+	* when the lead is saved.
+	*
+	* @param db database used to record the simulation
+	* @param llm client used to suggest topics and personalize the invitation
+	* @param event event that determines the contact and meeting dates
+	* @param lead person to qualify and invite
+	* @param out destination for the current lead's report
+	*/
+	static void run(
+		DatabaseManager db,
+		LLM llm,
+		Event event,
+		Lead lead,
+		java.io.PrintStream out
+	) {
 
-            String message =
-                    generateMessage(
-                            llm,
-                            lead,
-                            enrichment,
-                            qualification
-                    );
+	    db.initializeDatabase();
 
-            String action =
-                    recommendAction(qualification);
+	    Score score = score(lead);
 
-            printReport(
-            	    event,
-                    lead,
-                    qualification,
-                    enrichment,
-                    message,
-                    action
-            );
+	    LeadQualification qualification =
+		    score.qualification();
 
-        } catch (Exception e) {
+	    long leadId = db.saveLead(
+		    lead,
+		    qualification,
+		    LeadStatus.QUALIFIED
+	    );
 
-            System.err.println(
-                    "Application error: "
-                            + e.getMessage()
-            );
+	    ConsoleReport.header(out, event, lead, score);
 
-            e.printStackTrace();
-        }
-    }
+	    Personalization result =
+		    personalize(llm, event, lead);
 
-    /**
-     * Applies a simple rule-based scoring strategy
-     * to determine the lead classification.
-     *
-     * @param lead lead to evaluate
-     * @return lead qualification
-     */
-    private static LeadQualification classifyLead(
-            Lead lead
-    ) {
+	    String message =
+		    invite(event, lead, result.sentence());
 
-        int score = 0;
+	    List<Interaction> before =
+		    new PreEventWorkflow()
+		            .execute(db, leadId, event, message);
 
-        String role =
-                lead.getRole()
-                        .toLowerCase()
-                        .trim();
+	    List<Interaction> after =
+		    new PostEventWorkflow()
+		            .execute(db, leadId, event);
 
-        /*
-         * Role-based scoring.
+	    LocalDate meetingDay =
+		    event.getDate().plusDays(10);
+
+	    while (meetingDay.getDayOfWeek() == DayOfWeek.SATURDAY
+		    || meetingDay.getDayOfWeek() == DayOfWeek.SUNDAY) {
+
+		meetingDay = meetingDay.plusDays(1);
+	    }
+
+	    Meeting meeting = new Meeting(
+		    leadId,
+		    meetingDay.atTime(10, 0),
+		    "SCHEDULED"
+	    );
+
+	    db.saveMeeting(meeting);
+
+	    db.updateLeadStatus(
+		    leadId,
+		    LeadStatus.MEETING_SCHEDULED
+	    );
+
+	    ConsoleReport.details(
+		    out,
+		    event,
+		    qualification,
+		    result,
+		    before,
+		    after,
+		    meeting
+	    );
+	}
+	
+ 	/**
+	* Keeps the two parts of the qualification score separate for reporting.
+	*
+	* @param role points awarded for the job title
+	* @param company points awarded for the number of employees
+	*/
+	record Score(int role, int company) {
+
+	    int total() {
+		return role + company;
+	    }
+	    
+
+	/**
+         * Adds the role and company size scores.
+         *
+         * @return total qualification points
          */
-        if (role.contains("ciso")
-                || role.contains("cto")) {
+	    LeadQualification qualification() {
 
-            score += EXECUTIVE_SCORE;
+		if (total() >= HOT_THRESHOLD) {
+		    return LeadQualification.HOT;
+		}
 
-        } else if (role.contains("director")
-                || role.contains("manager")) {
+		if (total() >= WARM_THRESHOLD) {
+		    return LeadQualification.WARM;
+		}
 
-            score += MANAGER_SCORE;
+		return LeadQualification.COLD;
+	    }
+	}
+	
+	/**
+	* Scores the lead by job title and company size.
+	* Matches whole words so the letters "cto" in "director"
+	* do not count as an executive title.
+	 *
+	* @param lead lead to evaluate
+	* @return separate scores for the job title and company size
+	*/
+	static Score score(Lead lead) {
 
-        } else {
+	    List<String> words = List.of(
+		    lead.getRole()
+		            .toLowerCase(java.util.Locale.ROOT)
+		            .split("\\W+")
+	    );
 
-            score += DEFAULT_ROLE_SCORE;
-        }
+	    int role = DEFAULT_ROLE_SCORE;
 
-        /*
-         * Company-size scoring.
-         */
-        if (lead.getCompanySize() >= 1000) {
+	    if (words.contains("cto")
+		    || words.contains("ciso")) {
 
-            score += LARGE_COMPANY_SCORE;
+		role = EXECUTIVE_SCORE;
 
-        } else if (lead.getCompanySize() >= 200) {
+	    } else if (words.contains("director")
+		    || words.contains("manager")) {
 
-            score += MEDIUM_COMPANY_SCORE;
+		role = MANAGER_SCORE;
+	    }
 
-        } else {
+	    int company = SMALL_COMPANY_SCORE;
 
-            score += SMALL_COMPANY_SCORE;
-        }
+	    if (lead.getCompanySize() >= 1000) {
 
-        if (score >= HOT_THRESHOLD) {
-            return LeadQualification.HOT;
-        }
+		company = LARGE_COMPANY_SCORE;
 
-        if (score >= WARM_THRESHOLD) {
-            return LeadQualification.WARM;
-        }
+	    } else if (lead.getCompanySize() >= 200) {
 
-        return LeadQualification.COLD;
-    }
+		company = MEDIUM_COMPANY_SCORE;
+	    }
 
-    /**
-     * Uses an LLM to generate additional business insights
-     * about a lead profile.
-     *
-     * @param llm language model interface
-     * @param lead lead to analyze
-     * @return enriched lead profile
-     */
-    private static String enrichLead(
-            LLM llm,
-            Lead lead
-    ) {
+	    return new Score(role, company);
+	}
 
-        try {
-
-            List<Message> messages =
-                    List.of(
-
-                            new Message(
-                                    "system",
-                                    """
-					You are a B2B marketing assistant.
-
-					Always follow the requested output format.
-
-					Keep answers extremely short.
-
-					Use bullet points only.
-
-					Never write paragraphs.
-
-					Never add explanations unless explicitly requested.
-                                    """
-                            ),
-
-                            new Message(
-					"user",
-					"""
-					Analyze this lead.
-
-					Name: %s
-					Role: %s
-					Company: %s
-					Company Size: %d
-
-					Return exactly this format:
-
-					Priorities:
-					- item 1
-					- item 2
-
-					Interests:
-					- item 1
-					- item 2
-
-					Communication Angle:
-					- item 1
-
-					Rules:
-					- Maximum 2 items per section
-					- Maximum 10 words per item
-					- Do not write paragraphs
-					- Do not explain
-					- Do not repeat the lead information
-					- Do not add extra sections
-					- Stop after Communication Angle
-					"""
-						.formatted(
-							lead.getName(),
-							lead.getRole(),
-							lead.getCompany(),
-							lead.getCompanySize()
-						)
-				)
-                    );
-
-            return llm.generateResponse(messages);
-
-        } catch (Exception e) {
-
-            return """
-                   Unable to enrich lead profile.
-                   Please verify the LLM configuration.
-                   """;
-        }
-    }
-
-    /**
-     * Generates a personalized communication message
-     * using the enriched lead profile.
-     *
-     * @param llm language model interface
-     * @param lead target lead
-     * @param enrichment enriched lead information
-     * @param qualification lead classification
-     * @return personalized communication
-     */
-    private static String generateMessage(
-            LLM llm,
-            Lead lead,
-            String enrichment,
-            LeadQualification qualification
-    ) {
-
-        try {
-
-            List<Message> messages =
-                    List.of(
-
-                            new Message(
-                                    "system",
-                                    """
-                                    You write short professional B2B event messages.
-                                    """
-                            ),
-
-                            new Message(
-                                    "user",
-                                    """
-                                    Write a short personalized event invitation.
-
-                                    Lead:
-                                    Name: %s
-                                    Role: %s
-                                    Company: %s
-                                    Company Size: %d
-
-                                    Lead Classification:
-                                    %s
-
-                                    Enriched Profile:
-                                    %s
-
-                                    Requirements:
-                                    - Maximum 3 sentences
-                                    - No signatures
-                                    - No placeholders
-                                    - No contact information
-                                    - Return only the message body
-                                    """
-                                            .formatted(
-                                                    lead.getName(),
-                                                    lead.getRole(),
-                                                    lead.getCompany(),
-                                                    lead.getCompanySize(),
-                                                    qualification,
-                                                    enrichment
-                                            )
-                            )
-                    );
-
-            return llm.generateResponse(messages);
-
-        } catch (Exception e) {
-
-            return """
-                   Unable to generate message.
-                   Please verify the LLM configuration.
-                   """;
-        }
-    }
-
-    /**
-     * Suggests the next commercial action
-     * based on lead classification.
-     */
-    private static String recommendAction(
-            LeadQualification qualification
-    ) {
-
-        return switch (qualification) {
-
-            case HOT ->
-                    "Schedule a product demonstration.";
-
-            case WARM ->
-                    "Send personalized content and request a discovery call.";
-
-            case COLD ->
-                    "Add to nurturing workflow.";
-        };
-    }
-
-    /**
-     * Prints the workflow results in a structured format.
-     */
-    private static void printReport(
-    	    Event event,
-            Lead lead,
-            LeadQualification qualification,
-            String enrichment,
-            String message,
-            String action
-    ) {
     
-	System.out.println();
-	System.out.println(
-		"================================================"
-	);
+	 /**
+	* Holds the result of the two model requests.
+	* A valid profile remains available if the second request fails.
+	*
+	* @param profile suggested topics, or {@code null} if unavailable
+	* @param sentence validated sentence, or an empty string for the template
+	* @param warning diagnostic for the report, or {@code null} on success
+	*/
+	record Personalization(
+		LeadProfile profile,
+		String sentence,
+		String warning
+	) {}
+	
+	
+	
+	/**
+	* Requests a profile, then uses its first interest to draft a sentence.
+	* If the profile is unavailable, skips the second request.
+	* If either step fails, keeps the diagnostic out of the invitation.
+	*
+	* @param llm client used for both requests
+	* @param event event described in the prompts
+	* @param lead recipient of the invitation
+	* @return available profile, invitation sentence and any diagnostic
+	*/
+	private static Personalization personalize(
+		LLM llm,
+		Event event,
+		Lead lead
+	) {
 
-	System.out.println(
-		"EVENT"
-	);
+	    LeadProfile profile = null;
 
-	System.out.println(
-		"================================================"
-	);
+	    try {
+		profile = llm.generateProfile(
+		        PromptBuilder.profile(lead, event)
+		);
 
-	System.out.println(
-		"Name: " + event.getName()
-	);
+		String reply = llm.generateResponse(
+		        PromptBuilder.invitation(lead, event, profile)
+		);
 
-	System.out.println(
-		"Date: " + event.getDate()
-	);
+		String sentence = discussionSentence(lead, reply);
 
-	System.out.println(
-		"Location: " + event.getLocation()
-	);
+		return new Personalization(
+		        profile, sentence, null
+		);
 
-        section("LEAD PROFILE");
+	    } catch (IllegalStateException e) {
 
-        System.out.println("Name: " + lead.getName());
-        System.out.println("Role: " + lead.getRole());
-        System.out.println("Company: " + lead.getCompany());
-        System.out.println("Company Size: " + lead.getCompanySize());
+		return new Personalization(
+		        profile, "", e.getMessage()
+		);
+	    }
+	}
+	
 
-        section("LEAD CLASSIFICATION");
 
-        System.out.println(qualification);
+	static String discussionSentence(
+		Lead lead,
+		String reply
+	) {
 
-        section("ENRICHED PROFILE");
+	    String opening = PromptBuilder.opening(lead);
 
-        System.out.println(enrichment);
+	    String text = reply
+		    .replaceFirst("^[\"“]", "")
+		    .replaceFirst("[\"”]$", "");
 
-        section("PERSONALIZED MESSAGE");
+	    if (text.startsWith(opening)) {
 
-        System.out.println(message);
+		String idea = text.substring(opening.length())
+		        .split("(?<=\\.)\\s+", 2)[0];
 
-        section("RECOMMENDED ACTION");
+		if (idea.matches("[^.!?\\[\\]{}<>\\r\\n]{5,180}\\.")) {
+		    return opening + idea;
+		}
+	    }
 
-        System.out.println(action);
-    }
+	    throw new IllegalStateException(
+		    "Expected a complete discussion sentence."
+	    );
+	}
+	
+	
 
-    /**
-     * Prints a report section title.
-     */
-    private static void section(String title) {
+	private static String invite(
+		Event event,
+		Lead lead,
+		String sentence
+	) {
 
-        System.out.println();
-        System.out.println(
-                "================================================"
-        );
+	    String firstName = lead.getName()
+		    .strip()
+		    .split("\\s+")[0];
 
-        System.out.println(title);
+	    String opening =
+		    "I'd like to invite you to the %s in %s on %s."
+		            .formatted(
+		                    event.getName(),
+		                    event.getLocation(),
+		                    PromptBuilder.eventDate(event)
+		            );
 
-        System.out.println(
-                "================================================"
-        );
-    }
+	    String body = sentence.isEmpty()
+		    ? opening
+		    : opening + " " + sentence;
+
+	    return "Hi " + firstName + ",\n\n"
+		    + body
+		    + "\n\nCan I reserve a seat for you?";
+	}
+	       
 }
