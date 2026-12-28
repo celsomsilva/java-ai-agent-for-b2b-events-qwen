@@ -23,13 +23,13 @@ class LeadTest {
     void shouldCreateValidLead() {
 
         Lead lead = new Lead(
-                "Carlos Silva",
+                "Emily Carter",
                 "CTO",
                 "Example Healthcare",
                 800
         );
 
-        assertEquals("Carlos Silva", lead.getName());
+        assertEquals("Emily Carter", lead.getName());
         assertEquals("CTO", lead.getRole());
         assertEquals("Example Healthcare", lead.getCompany());
         assertEquals(800, lead.getCompanySize());
@@ -61,7 +61,7 @@ class LeadTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new Lead(
-                        "Carlos Silva",
+                        "Emily Carter",
                         " ",
                         "Example Healthcare",
                         800
@@ -78,7 +78,7 @@ class LeadTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new Lead(
-                        "Carlos Silva",
+                        "Emily Carter",
                         "CTO",
                         "Example Healthcare",
                         -1

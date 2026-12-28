@@ -26,13 +26,13 @@ class EventTest {
 
         Event event =
                 new Event(
-                        "Cybersecurity Executive Summit",
+                        "Web Summit",
                         LocalDate.of(2026, 7, 2),
-                        "Sao Paulo"
+                        "Lisbon, Portugal"
                 );
 
         assertEquals(
-                "Cybersecurity Executive Summit",
+                "Web Summit",
                 event.getName()
         );
 
@@ -42,7 +42,7 @@ class EventTest {
         );
 
         assertEquals(
-                "Sao Paulo",
+                "Lisbon, Portugal",
                 event.getLocation()
         );
     }
