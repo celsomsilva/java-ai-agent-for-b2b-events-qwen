@@ -280,6 +280,39 @@ class AgentDemoTest {
         assertFalse(report.contains("placeholder"));
     }
 
+    /** Verifies that a rejected status change also rolls back the meeting. */
+    @Test
+    void rollsBackMeetingWhenStatusUpdateFails() throws SQLException {
+        db.initializeDatabase();
+
+        try (var conn = db.getConnection();
+             var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER reject_meeting_status
+                    BEFORE UPDATE OF status ON lead
+                    WHEN NEW.status = 'MEETING_SCHEDULED'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'forced status failure');
+                    END
+                    """);
+
+            var error = assertThrows(IllegalStateException.class,
+                    () -> run(emily, new Stub()));
+            var cause = assertInstanceOf(SQLException.class, error.getCause());
+            assertTrue(cause.getMessage().contains("forced status failure"));
+
+            try (var rows = stmt.executeQuery("""
+                    SELECT status, (SELECT COUNT(*) FROM meeting) AS meetings
+                    FROM lead
+                    """)) {
+                assertTrue(rows.next());
+                assertEquals("QUALIFIED", rows.getString("status"));
+                assertEquals(0, rows.getInt("meetings"));
+                assertFalse(rows.next());
+            }
+        }
+    }
+
     @Test
     void validatesDiscussionSentence() {
 

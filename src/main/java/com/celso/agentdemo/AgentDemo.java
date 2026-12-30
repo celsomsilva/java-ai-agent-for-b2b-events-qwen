@@ -16,11 +16,11 @@ import java.time.LocalDate;
  * 2. Lead capture
  * 3. Lead qualification
  * 4. SQLite persistence
- * 5. Pre-event engagement workflow
- * 6. Post-event engagement workflow
- * 7. Meeting scheduling
- * 8. Lead enrichment using an LLM
- * 9. Personalized message generation
+ * 5. Lead enrichment using a local LLM
+ * 6. Personalized invitation or template fallback
+ * 7. Pre-event engagement workflow
+ * 8. Post-event engagement workflow
+ * 9. Meeting scheduling and lead status update in one transaction
  * 10. Follow-up recommendation
  *
  * The purpose of this example is educational and
@@ -149,12 +149,7 @@ public class AgentDemo {
 		    "SCHEDULED"
 	    );
 
-	    db.saveMeeting(meeting);
-
-	    db.updateLeadStatus(
-		    leadId,
-		    LeadStatus.MEETING_SCHEDULED
-	    );
+	    db.scheduleMeeting(meeting);
 
 	    ConsoleReport.details(
 		    out,

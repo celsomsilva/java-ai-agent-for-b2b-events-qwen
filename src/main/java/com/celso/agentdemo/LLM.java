@@ -124,6 +124,7 @@ public class LLM {
 	    try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(endpoint)
+                    .timeout(Duration.ofSeconds(120))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();

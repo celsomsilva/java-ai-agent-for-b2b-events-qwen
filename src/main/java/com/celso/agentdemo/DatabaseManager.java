@@ -262,27 +262,34 @@ public class DatabaseManager {
 		        e);
 	    }
 	}
-	
-	
-	
-	public void updateLeadStatus(long leadId, LeadStatus status) {
-            String sql = "UPDATE lead SET status = ? WHERE id = ?";
 
-            try (Connection conn = getConnection();
-                PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-                stmt.setString(1, status.name());
-                stmt.setLong(2, leadId);
-	
-                if (stmt.executeUpdate() != 1) {
-                    throw new IllegalStateException("Unknown lead ID " + leadId);
-                }
- 
-          } catch (SQLException e) {
-                throw new IllegalStateException("Failed to update lead status", e);
-          }
+    /**
+     * Updates the status of an existing lead.
+     *
+     * @param leadId ID returned by saveLead
+     * @param status new lead status
+     */
+    public void updateLeadStatus(long leadId, LeadStatus status) {
+        try (Connection conn = getConnection()) {
+            updateLeadStatus(conn, leadId, status);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update lead status", e);
         }
-	
+    }
+
+    /** Updates exactly one lead using the caller's connection. */
+    private void updateLeadStatus(Connection conn, long leadId, LeadStatus status)
+            throws SQLException {
+        String sql = "UPDATE lead SET status = ? WHERE id = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, status.name());
+            stmt.setLong(2, leadId);
+            if (stmt.executeUpdate() != 1) {
+                throw new SQLException("Unknown lead ID " + leadId);
+            }
+        }
+    }
+
 	/**
 	 * Prints all leads currently stored in the database.
 	 *
@@ -478,59 +485,70 @@ public class DatabaseManager {
 		);
 	    }
 	}
-	
-	
-	/**
- 	* Persists a meeting into the database.
- 	*
- 	* @param meeting meeting to persist
-	*/
-	public void saveMeeting(
-		Meeting meeting
-	) {
 
-	    String sql = """
-		INSERT INTO meeting (
+    /**
+     * Saves a meeting without changing the lead status.
+     *
+     * @param meeting meeting to persist
+     */
+    public void saveMeeting(Meeting meeting) {
+        try (Connection conn = getConnection()) {
+            saveMeeting(conn, meeting);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save meeting", e);
+        }
+    }
 
-		    lead_id,
-		    scheduled_at,
-		    status
+    /** Inserts one meeting using the caller's connection. */
+    private void saveMeeting(Connection conn, Meeting meeting)
+            throws SQLException {
+        String sql = """
+                INSERT INTO meeting (lead_id, scheduled_at, status)
+                VALUES (?, ?, ?)
+                """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, meeting.getLeadId());
+            stmt.setString(2, meeting.getDateTime().toString());
+            stmt.setString(3, meeting.getStatus());
+            if (stmt.executeUpdate() != 1) {
+                throw new SQLException("Meeting was not inserted.");
+            }
+        }
+    }
 
-		) VALUES (?, ?, ?)
-		""";
+    /**
+     * Saves a scheduled meeting and updates its lead in one transaction.
+     * If either write fails, both changes are rolled back.
+     *
+     * @param meeting meeting with status SCHEDULED
+     * @throws IllegalArgumentException if the meeting is not scheduled
+     * @throws IllegalStateException if the database operation fails
+     */
+    public void scheduleMeeting(Meeting meeting) {
+        if (!"SCHEDULED".equals(meeting.getStatus())) {
+            throw new IllegalArgumentException("Expected a scheduled meeting.");
+        }
 
-	    try (
-		    Connection conn = getConnection();
-		    PreparedStatement stmt =
-		            conn.prepareStatement(sql)
-	    ) {
+        try (Connection conn = getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                saveMeeting(conn, meeting);
+                updateLeadStatus(conn, meeting.getLeadId(),
+                        LeadStatus.MEETING_SCHEDULED);
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to schedule meeting", e);
+        }
+    }
 
-		stmt.setLong(
-		        1,
-		        meeting.getLeadId()
-		);
-
-		stmt.setString(
-		        2,
-		        meeting.getDateTime().toString()
-		);
-
-		stmt.setString(
-		        3,
-		        meeting.getStatus()
-		);
-
-		stmt.executeUpdate();
-
-	    } catch (SQLException e) {
-
-		throw new RuntimeException(
-		        "Failed to save meeting",
-		        e
-		);
-	    }
-	}
-	
 	/**
 	 * Removes all application data and resets SQLite auto-increment counters.
 	 */
