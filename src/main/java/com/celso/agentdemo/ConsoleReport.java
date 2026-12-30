@@ -67,15 +67,15 @@ final class ConsoleReport {
 
         if (p != null) {
 
-            out.println("\nDiscussion ideas from Qwen");
+            out.println("\nSuggested talking points");
 
-            row(out, "Priorities", p.priorities().get(0));
+            row(out, "Business priorities", p.priorities().get(0));
             row(out, "", p.priorities().get(1));
 
-            row(out, "Interests", p.interests().get(0));
+            row(out, "Key interests", p.interests().get(0));
             row(out, "", p.interests().get(1));
 
-            row(out, "Question", p.angle());
+            row(out, "Opening question", p.angle());
         }
 
         if (result.warning() != null) {
@@ -173,7 +173,7 @@ final class ConsoleReport {
             String text
     ) {
 
-        wrap(out, "  %-13s".formatted(label), text);
+        wrap(out, "  %-21s".formatted(label), text);
     }
 
     private static void wrap(

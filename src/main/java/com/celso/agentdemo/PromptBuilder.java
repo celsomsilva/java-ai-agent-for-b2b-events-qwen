@@ -41,29 +41,44 @@ public final class PromptBuilder {
                 );
     }
 
-    static List<Message> profile(Lead lead, Event event) {
 
+
+    /**
+     * Builds the messages used to identify business
+     * priorities and cybersecurity interests.
+     *
+     * @param lead lead to analyze
+     * @return system and user messages
+     */
+    static List<Message> profile(Lead lead) {
         return List.of(
-                new Message(
-                        "system",
-                        "You advise a cybersecurity event organizer. "
-                        + "Write in plain English."
-                ),
+                new Message("system",
+                        "You are a cybersecurity consultant advising business executives. "
+                        + "Write in plain English."),
+                new Message("user", """
+                        Role: %s
+                        Company: %s
+                        Employees: %d
 
-                new Message(
-                        "user",
-                        context(lead, event) + """
-                        Suggest topics connected to daily work in this industry.
-                        For healthcare, consider patient records and continuity of care.
-                        Return a JSON object with these fields:
-                        priorities: two different business goals, 4 to 9 words each.
-                        interests: two specific cybersecurity practices, 3 to 7 words each.
-                        angle: one short question about an operational trade-off.
-                        Do not claim the company has specific problems.
-                        """
-                )
+                        Focus on everyday business operations.
+                        For healthcare, consider patient safety,
+                        medical devices and clinical workflows.
+
+                        Return a JSON object with:
+                        priorities: two distinct business goals, 4 to 9 words each.
+                        interests: two cybersecurity practices, 3 to 7 words each.
+                        angle: one short question about balancing security
+                        with operational efficiency, ending with a question mark.
+
+                        Avoid numbered lists and generic statements.
+                        Do not assume the company has specific problems.
+                        """.formatted(
+                                lead.getRole(),
+                                lead.getCompany(),
+                                lead.getCompanySize()))
         );
     }
+
 
     static String opening(Lead lead) {
         return "We could explore how "
