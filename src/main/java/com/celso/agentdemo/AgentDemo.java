@@ -279,7 +279,7 @@ public class AgentDemo {
 
 	    try {
 		profile = llm.generateProfile(
-		        PromptBuilder.profile(lead, event)
+			PromptBuilder.profile(lead)
 		);
 
 		String reply = llm.generateResponse(
@@ -301,7 +301,15 @@ public class AgentDemo {
 	}
 	
 
-
+    /**
+     * Extracts the first complete sentence with the expected company opening.
+     * Rejects incomplete text and placeholders enclosed in square brackets.
+     *
+     * @param lead lead whose company must appear in the opening
+     * @param reply model response to the invitation prompt
+     * @return the accepted sentence, including its final period
+     * @throws IllegalStateException if the opening or the sentence is invalid
+     */		
 	static String discussionSentence(
 		Lead lead,
 		String reply
@@ -329,7 +337,15 @@ public class AgentDemo {
 	}
 	
 	
-
+   /**
+     * Builds the invitation from the lead's first name and the event details.
+     * An empty discussion sentence selects the basic invitation.
+     *
+     * @param event source of the event name, location and date
+     * @param lead recipient of the invitation
+     * @param sentence validated discussion sentence, or an empty string
+     * @return complete invitation ready to display and store
+     */
 	private static String invite(
 		Event event,
 		Lead lead,
