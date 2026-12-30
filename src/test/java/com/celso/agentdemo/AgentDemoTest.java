@@ -52,9 +52,9 @@ class AgentDemoTest {
         @Override
         LeadProfile generateProfile(List<Message> messages) {
 
-            assertTrue(
-                    messages.get(1).content().contains(event.getName())
-            );
+	assertFalse(messages.get(1).content().contains(event.getName()));
+
+	assertTrue(messages.get(1).content().contains("Company:"));
 
             return new LeadProfile(
                     List.of("Protect data", "Maintain care"),
@@ -242,7 +242,7 @@ class AgentDemoTest {
 
         assertTrue(report.contains("Token limit reached."));
         assertTrue(report.contains("Basic invitation (template)"));
-        assertFalse(report.contains("Discussion ideas from Qwen"));
+        assertFalse(report.contains("Suggested talking points"));
 
         String sql =
                 "SELECT message FROM interaction WHERE type = 'INVITATION'";
@@ -275,7 +275,7 @@ class AgentDemoTest {
             }
         });
 
-        assertTrue(report.contains("Discussion ideas from Qwen"));
+        assertTrue(report.contains("Suggested talking points"));
         assertTrue(report.contains("Basic invitation (template)"));
         assertFalse(report.contains("placeholder"));
     }
