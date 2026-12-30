@@ -4,25 +4,32 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * PromptBuilder
- *
- * Responsible for constructing a textual prompt from a sequence
- * of structured messages.
- *
- * This class isolates prompt formatting logic from transport,
- * execution, and model-specific concerns, allowing prompt
- * construction to be tested independently.
+ * Builds separate chat prompts for business priorities and the invitation.
+ * Only the invitation prompt includes the event details.
  */
 public final class PromptBuilder {
 
 
 
+    /**
+     * Formats a date in English for both the prompt and the invitation.
+     *
+     * @param event source of the date
+     * @return date in the form {@code January 21, 2027}
+     */
     static String eventDate(Event event) {
         return java.time.format.DateTimeFormatter
                 .ofPattern("MMMM d, uuuu", java.util.Locale.ENGLISH)
                 .format(event.getDate());
     }
 
+    /**
+     * Combines event details with the recipient's job title and employer data.
+     *
+     * @param lead source of the role, company and employee count
+     * @param event source of the name, date and location
+     * @return labeled lines for the invitation prompt
+     */
     private static String context(Lead lead, Event event) {
         return """
                 Event: %s
@@ -44,11 +51,11 @@ public final class PromptBuilder {
 
 
     /**
-     * Builds the messages used to identify business
-     * priorities and cybersecurity interests.
+     * Asks for business priorities, security interests and an opening question.
+     * The model receives the lead's role and company details without event data.
      *
-     * @param lead lead to analyze
-     * @return system and user messages
+     * @param lead person whose business context guides the suggestions
+     * @return system instructions followed by the user request for a JSON profile
      */
     static List<Message> profile(Lead lead) {
         return List.of(
@@ -80,11 +87,26 @@ public final class PromptBuilder {
     }
 
 
+    /**
+     * Builds the company-specific prefix shared by the prompt and the reply validator.
+     *
+     * @param lead source of the company name
+     * @return required sentence opening, including its trailing space
+     */
     static String opening(Lead lead) {
         return "We could explore how "
                 + lead.getCompany() + " can ";
     }
 
+    /**
+     * Asks for one sentence about a daily task related to the first interest.
+     * Java supplies the greeting, event details and closing in the final invitation.
+     *
+     * @param lead recipient whose company appears in the sentence
+     * @param event event described in the prompt
+     * @param profile validated source of the topic
+     * @return system and user messages for the second model request
+     */
     static List<Message> invitation(
             Lead lead,
             Event event,
@@ -113,7 +135,9 @@ public final class PromptBuilder {
     }
 
     /**
-     * Utility class.
+     * Prevents instantiation of this utility class.
+     *
+     * @throws UnsupportedOperationException whenever invoked
      */
     private PromptBuilder() {
         throw new UnsupportedOperationException(
@@ -121,12 +145,14 @@ public final class PromptBuilder {
         );
     }
 
-    /**
-     * Builds a textual prompt from a list of messages.
-     *
-     * @param messages conversation messages
-     * @return formatted prompt
-     */
+	/**
+	 * Concatenates message contents for plain-text use. Each message contributes
+	 * two trailing line feeds. The chat client sends roles separately.
+	 *
+	 * @param messages conversation in reading order
+	 * @return text without role labels, or an empty string for an empty list
+	 * @throws NullPointerException if the list or any message is null
+	 */
 	public static String build(List<Message> messages) {
 
 	    StringBuilder sb = new StringBuilder();
@@ -141,7 +167,10 @@ public final class PromptBuilder {
 	}
 
     /**
-     * Capitalizes the first character of a string.
+     * Capitalizes the first character using the default locale.
+     *
+     * @param value text to capitalize
+     * @return capitalized text, or {@code "Unknown"} for null or blank input
      */
     private static String cap(
             String value

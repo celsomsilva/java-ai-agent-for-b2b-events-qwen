@@ -15,13 +15,22 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises scoring, invitation fallback and SQLite persistence with a stub model. */
 class AgentDemoTest {
 
+    /** Per-test directory for the SQLite file. */
     @TempDir
     Path directory;
 
+    /** Database manager isolated from the application database. */
     private final DatabaseManager db = new DatabaseManager() {
 
+        /**
+         * Opens a connection to this test's temporary SQLite file.
+         *
+         * @return a new connection to the test database
+         * @throws SQLException if SQLite cannot open the file
+         */
         @Override
         public Connection getConnection() throws SQLException {
 
@@ -31,6 +40,7 @@ class AgentDemoTest {
         }
     };
 
+    /** Executive whose role and employer size add up to 60 points. */
     private final Lead emily = new Lead(
             "Emily Carter",
             "CTO",
@@ -38,17 +48,26 @@ class AgentDemoTest {
             800
     );
 
+    /** Fixed event date that puts the initial meeting date on a Sunday. */
     private final Event event = new Event(
             "Web Summit",
             LocalDate.of(2027, 1, 21),
             "Lisbon, Portugal"
     );
 
+    /** Expected first sentence of the personalized reply. */
     private final String sentence =
             "We could explore how Example Healthcare can protect patient records.";
 
+    /** Checks both prompts and returns predictable replies without a running model. */
     private class Stub extends LLM {
 
+        /**
+         * Checks that the profile request contains company data and omits the event.
+         *
+         * @param messages profile prompt produced by the application
+         * @return a profile whose first interest is access control
+         */
         @Override
         LeadProfile generateProfile(List<Message> messages) {
 
@@ -63,6 +82,12 @@ class AgentDemoTest {
             );
         }
 
+        /**
+         * Checks the event details and the topic selected from the profile.
+         *
+         * @param messages invitation prompt produced by the application
+         * @return two sentences so the test can detect unwanted extra text
+         */
         @Override
         public String generateResponse(List<Message> messages) {
 
@@ -77,6 +102,13 @@ class AgentDemoTest {
         }
     }
 
+    /**
+     * Runs the fixed event and captures the console report in memory.
+     *
+     * @param lead recipient for this run
+     * @param llm stub controlling the replies
+     * @return the report decoded as UTF-8
+     */
     private String run(Lead lead, LLM llm) {
 
         var buffer = new ByteArrayOutputStream();
@@ -90,6 +122,12 @@ class AgentDemoTest {
         return buffer.toString(StandardCharsets.UTF_8);
     }
 
+    /**
+     * Checks that two leads retain separate contacts, meetings and invitations.
+     * Each displayed invitation must match the stored text after line wrapping.
+     *
+     * @throws SQLException if the test cannot query the stored records
+     */
     @Test
     void separatesLeadsAndSavesTheDisplayedInvitation()
             throws SQLException {
@@ -192,6 +230,11 @@ class AgentDemoTest {
         }
     }
 
+    /**
+     * Checks the six date offsets and the 09:00 contact time in insertion order.
+     *
+     * @throws SQLException if the interaction history cannot be read
+     */
     @Test
     void datesAllSixContactsRelativeToTheEvent()
             throws SQLException {
@@ -221,12 +264,24 @@ class AgentDemoTest {
         }
     }
 
+    /**
+     * Checks that a profile failure skips the invitation request and keeps
+     * the diagnostic out of the stored invitation.
+     *
+     * @throws SQLException if the stored invitation cannot be read
+     */
     @Test
     void skipsSecondRequestWhenProfileFails()
             throws SQLException {
 
         String report = run(emily, new Stub() {
 
+            /**
+             * Simulates a truncated profile.
+             *
+             * @param messages unused profile prompt
+             * @throws IllegalStateException always, to exercise the fallback
+             */
             @Override
             LeadProfile generateProfile(List<Message> messages) {
                 throw new IllegalStateException(
@@ -234,6 +289,12 @@ class AgentDemoTest {
                 );
             }
 
+            /**
+             * Fails the test if the workflow asks for a sentence after a profile failure.
+             *
+             * @param messages unexpected invitation prompt
+             * @throws AssertionError whenever invoked
+             */
             @Override
             public String generateResponse(List<Message> messages) {
                 return fail("Unexpected second request");
@@ -262,11 +323,20 @@ class AgentDemoTest {
         }
     }
 
+    /**
+     * Checks that a placeholder triggers the template while valid talking points remain visible.
+     */
     @Test
     void keepsProfileWhenInvitationIsInvalid() {
 
         String report = run(emily, new Stub() {
 
+            /**
+             * Supplies a placeholder in an otherwise plausible sentence.
+             *
+             * @param messages unused invitation prompt
+             * @return a reply that must be rejected
+             */
             @Override
             public String generateResponse(List<Message> messages) {
 
@@ -280,7 +350,12 @@ class AgentDemoTest {
         assertFalse(report.contains("placeholder"));
     }
 
-    /** Verifies that a rejected status change also rolls back the meeting. */
+    /**
+     * Forces a status update to fail and checks that the lead remains qualified
+     * and the meeting insert is rolled back.
+     *
+     * @throws SQLException if the trigger cannot be created or the result cannot be read
+     */
     @Test
     void rollsBackMeetingWhenStatusUpdateFails() throws SQLException {
         db.initializeDatabase();
@@ -313,6 +388,7 @@ class AgentDemoTest {
         }
     }
 
+    /** Checks incomplete text, a mismatched company and a valid sentence enclosed in quotes. */
     @Test
     void validatesDiscussionSentence() {
 
@@ -341,6 +417,7 @@ class AgentDemoTest {
         );
     }
 
+    /** Checks that the letters in "Director" and "Contractor" do not match the title "CTO". */
     @Test
     void scoresWholeWords() {
 

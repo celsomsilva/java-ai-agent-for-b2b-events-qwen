@@ -1,59 +1,36 @@
 package com.celso.agentdemo;
 
 /**
- * LeadStatus
- *
- * Represents the current stage of a lead
- * within the event engagement and sales funnel.
- *
- * The status is updated as the lead progresses
- * through qualification, event participation,
- * follow-up, and commercial conversion.
- *
- * CAPTURED:
- * Lead registration completed.
- *
- * ENRICHED:
- * Lead profile enriched with additional information.
- *
- * QUALIFIED:
- * Lead evaluated and considered relevant for the event.
- *
- * INVITED:
- * Invitation sent to the lead.
- *
- * CONFIRMED:
- * Lead confirmed attendance.
- *
- * ATTENDED:
- * Lead attended the event.
- *
- * FOLLOW_UP:
- * Lead is currently in the post-event engagement process.
- *
- * MEETING_SCHEDULED:
- * Commercial meeting successfully scheduled.
- *
- * LOST:
- * Lead disengaged or was disqualified.
+ * Workflow stages available for a lead. The simulation saves the lead as
+ * {@link #QUALIFIED} and changes it to {@link #MEETING_SCHEDULED} when the
+ * meeting is recorded. Individual contacts have their own history.
  */
 public enum LeadStatus {
 
+    /** Contact details recorded. */
     CAPTURED,
 
+    /** Additional profile information obtained. */
     ENRICHED,
 
+    /** Lead scored and assigned a qualification. */
     QUALIFIED,
 
+    /** Event invitation sent. */
     INVITED,
 
+    /** Attendance confirmed by the lead. */
     CONFIRMED,
 
+    /** Lead attended the event. */
     ATTENDED,
 
+    /** Post-event follow-up in progress. */
     FOLLOW_UP,
 
+    /** A sales meeting has been scheduled. */
     MEETING_SCHEDULED,
 
+    /** Lead disengaged or was disqualified. */
     LOST
 }

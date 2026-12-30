@@ -1,33 +1,19 @@
 package com.celso.agentdemo;
 
-/**
- * Message
- *
- * Immutable value object representing a message exchanged
- * with a Large Language Model (LLM).
- *
- * This abstraction is intentionally minimal and provider-agnostic,
- * allowing the application to remain decoupled from any specific
- * LLM API or SDK.
- *
- * Typical roles include:
- * - system
- * - user
- * - assistant
- *
- * Validation is performed during construction to ensure
- * that all messages contain valid data.
- */
+/** A single chat turn with its role and text preserved as separate fields. */
 public class Message {
 
+    /** Trimmed role sent to the chat endpoint. */
     private final String role;
+    /** Trimmed message text. */
     private final String content;
 
     /**
-     * Creates a new message.
+     * Creates a message and trims both fields.
      *
-     * @param role message role
-     * @param content message content
+     * @param role chat role, such as {@code system} or {@code user}
+     * @param content instructions or input for this turn
+     * @throws IllegalArgumentException if either field is null or blank
      */
     public Message(
             String role,
@@ -54,16 +40,12 @@ public class Message {
         this.content = content.trim();
     }
 
-    /**
-     * Returns the message role.
-     */
+    /** {@return the trimmed chat role} */
     public String role() {
         return role;
     }
 
-    /**
-     * Returns the message content.
-     */
+    /** {@return the trimmed message text} */
     public String content() {
         return content;
     }

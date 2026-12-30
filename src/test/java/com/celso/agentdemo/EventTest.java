@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  
 class EventTest {
 
+    /** Checks that the constructor preserves the event title, date and location. */
     @Test
     void shouldCreateValidEvent() {
 

@@ -2,31 +2,27 @@ package com.celso.agentdemo;
 
 import java.util.Objects;
 
-/**
- * Lead
- *
- * Immutable representation of a business lead.
- *
- * This class stores the minimal information required
- * for lead qualification and personalized communication.
- *
- * Validation is performed during construction to ensure
- * the application always operates on valid lead data.
- */
+/** Contact and employer details used for scoring and invitation personalization. */
 public class Lead {
 
+    /** Full name of the recipient. */
     private final String name;
+    /** Job title used for scoring. */
     private final String role;
+    /** Employer name used in the invitation. */
     private final String company;
+    /** Number of employees used for scoring. */
     private final int companySize;
 
     /**
-     * Creates a new lead.
+     * Creates a lead and trims the three text fields.
      *
-     * @param name lead name
-     * @param role lead role or position
-     * @param company company name
-     * @param companySize company size (number of employees)
+     * @param name full name of the recipient
+     * @param role job title used for scoring
+     * @param company employer name
+     * @param companySize nonnegative employee count
+     * @throws NullPointerException if a text field is null
+     * @throws IllegalArgumentException if a text field is blank or the employee count is negative
      */
     public Lead(String name,
                 String role,
@@ -46,7 +42,13 @@ public class Lead {
     }
 
     /**
-     * Validates string fields used by the Lead class.
+     * Checks a required text field and trims its value.
+     *
+     * @param value text supplied to the constructor
+     * @param field field name to include in the error message
+     * @return trimmed text
+     * @throws NullPointerException if the value is null
+     * @throws IllegalArgumentException if the value is blank
      */
     private String validate(String value, String field) {
 
@@ -64,18 +66,22 @@ public class Lead {
         return value.trim();
     }
 
+    /** {@return the full name used to address the lead} */
     public String getName() {
         return name;
     }
 
+    /** {@return the job title used for scoring} */
     public String getRole() {
         return role;
     }
 
+    /** {@return the employer name used in the invitation} */
     public String getCompany() {
         return company;
     }
 
+    /** {@return the number of employees} */
     public int getCompanySize() {
         return companySize;
     }

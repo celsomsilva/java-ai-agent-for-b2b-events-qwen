@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class InteractionTest {
 
+    /** Checks that the constructor preserves the recipient, contact type, message and timestamp. */
     @Test
     void shouldCreateValidInteraction() {
 

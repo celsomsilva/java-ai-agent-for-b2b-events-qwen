@@ -5,55 +5,44 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 
 /**
- * AgentDemo
+ * Simulates one lead's path from an event invitation to a sales meeting.
  *
- * Demonstrates an AI-assisted event engagement
- * workflow for lead qualification and conversion.
+ * <p>Java scores the lead and sets the dates. A local model suggests talking
+ * points and one sentence for the invitation. If either request fails, the
+ * simulation continues with a template and records the same six contacts.
  *
- * The workflow consists of:
- *
- * 1. Event creation
- * 2. Lead capture
- * 3. Lead qualification
- * 4. SQLite persistence
- * 5. Lead enrichment using a local LLM
- * 6. Personalized invitation or template fallback
- * 7. Pre-event engagement workflow
- * 8. Post-event engagement workflow
- * 9. Meeting scheduling and lead status update in one transaction
- * 10. Follow-up recommendation
- *
- * The purpose of this example is educational and
- * illustrates how business rules, workflow
- * automation, persistence, and Large Language
- * Models can be combined inside a Java application.
+ * <p>Run with {@code --history} to print the leads, interactions and meetings
+ * already stored in SQLite.
  */
 public class AgentDemo {
 
-    /*
-     * Scoring constants.
-     *
-     * Using named constants avoids magic numbers
-     * and makes future adjustments easier.
-     */
+    /** Role points for a CTO or CISO. */
     private static final int EXECUTIVE_SCORE = 40;
+    /** Role points for a director or manager. */
     private static final int MANAGER_SCORE = 25;
+    /** Role points for all other job titles. */
     private static final int DEFAULT_ROLE_SCORE = 10;
 
+    /** Points for companies with at least 1,000 employees. */
     private static final int LARGE_COMPANY_SCORE = 25;
+    /** Points for companies with 200 to 999 employees. */
     private static final int MEDIUM_COMPANY_SCORE = 20;
+    /** Points for companies with fewer than 200 employees. */
     private static final int SMALL_COMPANY_SCORE = 5;
 
+    /** Minimum total for a hot lead. */
     private static final int HOT_THRESHOLD = 60;
+    /** Minimum total for a warm lead. */
     private static final int WARM_THRESHOLD = 35;
     
     
     
-       /**
+    /**
      * Runs the event simulation or prints the stored history.
      * With {@code --history}, the program skips lead creation and model requests.
      *
      * @param args command-line arguments, optionally including {@code --history}
+     * @throws RuntimeException if the database cannot be initialized, read or updated
      */
     public static void main(String[] args) {
 
@@ -87,16 +76,18 @@ public class AgentDemo {
 	}
 
 	/**
-	* Simulates one lead's participation in the event.
-	* Stores six interactions and one meeting under the ID assigned
-	* when the lead is saved.
-	*
-	* @param db database used to record the simulation
-	* @param llm client used to suggest topics and personalize the invitation
-	* @param event event that determines the contact and meeting dates
-	* @param lead person to qualify and invite
-	* @param out destination for the current lead's report
-	*/
+	 * Scores one lead, records six contacts and schedules a meeting at 10:00.
+	 * The meeting falls ten days after the event, moving to Monday if necessary.
+	 * The meeting and the new lead status share a transaction. Earlier writes
+	 * remain in the database if scheduling fails.
+	 *
+	 * @param db storage for the lead, contacts and meeting
+	 * @param llm client for the profile and invitation requests
+	 * @param event reference date for the simulation
+	 * @param lead person to qualify and invite
+	 * @param out destination for this lead's report
+	 * @throws RuntimeException if a database operation fails
+	 */
 	static void run(
 		DatabaseManager db,
 		LLM llm,
@@ -162,24 +153,32 @@ public class AgentDemo {
 	    );
 	}
 	
- 	/**
-	* Keeps the two parts of the qualification score separate for reporting.
-	*
-	* @param role points awarded for the job title
-	* @param company points awarded for the number of employees
-	*/
+	/**
+	 * Keeps the two parts of the qualification score separate for reporting.
+	 *
+	 * @param role points awarded for the job title
+	 * @param company points awarded for the number of employees
+	 */
 	record Score(int role, int company) {
 
+	    /**
+	     * Adds the role and company size scores.
+	     *
+	     * @return total qualification points
+	     */
 	    int total() {
 		return role + company;
 	    }
 	    
 
-	/**
-         * Adds the role and company size scores.
-         *
-         * @return total qualification points
-         */
+	    /**
+	     * Classifies the lead by total score. A lead with at least
+	     * {@value AgentDemo#HOT_THRESHOLD} points is {@code HOT}. Among the remaining
+	     * leads, those with at least {@value AgentDemo#WARM_THRESHOLD} points are
+	     * {@code WARM}. All others are {@code COLD}.
+	     *
+	     * @return the qualification for this score
+	     */
 	    LeadQualification qualification() {
 
 		if (total() >= HOT_THRESHOLD) {
@@ -195,13 +194,13 @@ public class AgentDemo {
 	}
 	
 	/**
-	* Scores the lead by job title and company size.
-	* Matches whole words so the letters "cto" in "director"
-	* do not count as an executive title.
+	 * Scores a lead by job title and employee count.
+	 * Titles are matched as whole words, so the letters "cto" in "director"
+	 * do not count as an executive title.
 	 *
-	* @param lead lead to evaluate
-	* @return separate scores for the job title and company size
-	*/
+	 * @param lead lead to evaluate
+	 * @return separate scores for the job title and company size
+	 */
 	static Score score(Lead lead) {
 
 	    List<String> words = List.of(
@@ -238,14 +237,13 @@ public class AgentDemo {
 	}
 
     
-	 /**
-	* Holds the result of the two model requests.
-	* A valid profile remains available if the second request fails.
-	*
-	* @param profile suggested topics, or {@code null} if unavailable
-	* @param sentence validated sentence, or an empty string for the template
-	* @param warning diagnostic for the report, or {@code null} on success
-	*/
+	/**
+	 * Keeps a valid profile even if the invitation request fails.
+	 *
+	 * @param profile suggested topics, or {@code null} if the profile request failed
+	 * @param sentence validated sentence, or an empty string for the template
+	 * @param warning diagnostic for the report, or {@code null} on success
+	 */
 	record Personalization(
 		LeadProfile profile,
 		String sentence,
@@ -255,15 +253,15 @@ public class AgentDemo {
 	
 	
 	/**
-	* Requests a profile, then uses its first interest to draft a sentence.
-	* If the profile is unavailable, skips the second request.
-	* If either step fails, keeps the diagnostic out of the invitation.
-	*
-	* @param llm client used for both requests
-	* @param event event described in the prompts
-	* @param lead recipient of the invitation
-	* @return available profile, invitation sentence and any diagnostic
-	*/
+	 * Requests a profile, then uses its first interest to draft one sentence.
+	 * If the profile is unavailable, the second request is skipped.
+	 * Diagnostics appear only in the report.
+	 *
+	 * @param llm client used for both requests
+	 * @param event event details for the invitation prompt only
+	 * @param lead recipient of the invitation
+	 * @return available profile, invitation sentence and any diagnostic
+	 */
 	private static Personalization personalize(
 		LLM llm,
 		Event event,
@@ -296,15 +294,17 @@ public class AgentDemo {
 	}
 	
 
-    /**
-     * Extracts the first complete sentence with the expected company opening.
-     * Rejects incomplete text and placeholders enclosed in square brackets.
-     *
-     * @param lead lead whose company must appear in the opening
-     * @param reply model response to the invitation prompt
-     * @return the accepted sentence, including its final period
-     * @throws IllegalStateException if the opening or the sentence is invalid
-     */		
+	/**
+	 * Extracts the first sentence beginning with {@link PromptBuilder#opening(Lead)}.
+	 * The completion must contain 5 to 180 characters before the final period.
+	 * It cannot contain any other periods, question marks, exclamation marks,
+	 * line breaks or square, curly or angle brackets.
+	 *
+	 * @param lead lead whose company must appear in the opening
+	 * @param reply model response to the invitation prompt
+	 * @return the accepted sentence, including its final period
+	 * @throws IllegalStateException if the opening or the completion is invalid
+	 */
 	static String discussionSentence(
 		Lead lead,
 		String reply
@@ -332,15 +332,15 @@ public class AgentDemo {
 	}
 	
 	
-   /**
-     * Builds the invitation from the lead's first name and the event details.
-     * An empty discussion sentence selects the basic invitation.
-     *
-     * @param event source of the event name, location and date
-     * @param lead recipient of the invitation
-     * @param sentence validated discussion sentence, or an empty string
-     * @return complete invitation ready to display and store
-     */
+	/**
+	 * Builds an invitation from the recipient's first name and the event details.
+	 * An empty discussion sentence selects the basic invitation.
+	 *
+	 * @param event source of the event name, location and date
+	 * @param lead recipient of the invitation
+	 * @param sentence validated discussion sentence, or an empty string
+	 * @return complete invitation ready to display and store
+	 */
 	private static String invite(
 		Event event,
 		Lead lead,

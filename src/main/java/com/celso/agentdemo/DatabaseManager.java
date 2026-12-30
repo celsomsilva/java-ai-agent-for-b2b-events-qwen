@@ -9,27 +9,22 @@ import java.sql.ResultSet;
 
 
 /**
- * DatabaseManager
- *
- * Centralizes database access and schema
- * initialization for the application.
- *
- * The current implementation uses SQLite
- * to provide lightweight persistence with
- * minimal deployment requirements.
+ * Stores leads, contacts and meetings in SQLite.
+ * Use {@link #scheduleMeeting(Meeting)} when the meeting and lead status
+ * must be committed together.
  */
 public class DatabaseManager {
 
+    /** SQLite file relative to the application working directory. */
     private static final String DATABASE_URL =
             "jdbc:sqlite:agent.db";
             
             
     /**
-     * Creates and returns a new database connection.
+     * Opens a new SQLite connection. The caller is responsible for closing it.
      *
-     * @return active SQLite connection
-     * @throws SQLException if the connection
-     * cannot be established
+     * @return an open connection to the application database
+     * @throws SQLException if the connection cannot be established
      */
     public Connection getConnection()
             throws SQLException {
@@ -42,11 +37,11 @@ public class DatabaseManager {
     
     
    /**
-   * Initializes the application database schema.
-   *
-   * All required tables are created if they
-   * do not already exist.
-   */ 
+    * Creates any missing lead, interaction and meeting tables.
+    * Existing rows are preserved.
+    *
+    * @throws RuntimeException if a table cannot be created
+    */
    public void initializeDatabase() {
 
         createLeadTable();
@@ -57,11 +52,11 @@ public class DatabaseManager {
    }
 
 
-   /**
-    * Creates the lead table used to store
-    * captured lead information together with
-    * qualification and workflow status.
-    */
+    /**
+     * Creates the table for lead details, qualification and workflow status if absent.
+     *
+     * @throws RuntimeException if SQLite cannot create the table
+     */
     private void createLeadTable() {
 
         String sql = """
@@ -101,8 +96,9 @@ public class DatabaseManager {
     
     
     /**
-     * Creates the interaction table used to store
-     * communication history and workflow events.
+     * Creates the table for message text and simulated contact times if absent.
+     *
+     * @throws RuntimeException if SQLite cannot create the table
      */
     private void createInteractionTable() {
 
@@ -137,10 +133,11 @@ public class DatabaseManager {
 	    }
   }
   
-  	/**
-  	 * Creates the meeting table used to store
-  	 * scheduled commercial meetings.
-  	 */
+	/**
+	 * Creates the table for meeting times and statuses if absent.
+	 *
+	 * @throws RuntimeException if SQLite cannot create the table
+	 */
 	private void createMeetingTable() {
 
 	    String sql = """
@@ -174,17 +171,15 @@ public class DatabaseManager {
 	}  
     
     
-	 /**
-	 * Persists a lead into the database.
+	/**
+	 * Inserts a new lead and reads the ID assigned by SQLite.
+	 * Subsequent interactions and meetings use this ID.
 	 *
-	 * The lead qualification and workflow status
-	 * are stored together with the lead profile,
-	 * allowing the application to track both
-	 * commercial value and funnel progression.
-	 *
-	 * @param lead lead to persist
-	 * @param qualification lead qualification level
-	 * @param status current workflow status
+	 * @param lead contact and employer details
+	 * @param qualification result of scoring the lead
+	 * @param status initial workflow status
+	 * @return generated ID of the new lead
+	 * @throws RuntimeException if the insert fails or SQLite returns no ID
 	 */
 	public long saveLead(
 		Lead lead,
@@ -264,10 +259,11 @@ public class DatabaseManager {
 	}
 
     /**
-     * Updates the status of an existing lead.
+     * Updates a single lead using a new connection.
      *
-     * @param leadId ID returned by saveLead
-     * @param status new lead status
+     * @param leadId ID returned by {@link #saveLead}
+     * @param status new workflow status
+     * @throws IllegalStateException if the ID is unknown or the update fails
      */
     public void updateLeadStatus(long leadId, LeadStatus status) {
         try (Connection conn = getConnection()) {
@@ -277,7 +273,14 @@ public class DatabaseManager {
         }
     }
 
-    /** Updates exactly one lead using the caller's connection. */
+    /**
+     * Updates exactly one lead on the caller's connection without committing it.
+     *
+     * @param conn open connection managed by the caller
+     * @param leadId ID of the lead to update
+     * @param status new workflow status
+     * @throws SQLException if the update fails or does not affect exactly one row
+     */
     private void updateLeadStatus(Connection conn, long leadId, LeadStatus status)
             throws SQLException {
         String sql = "UPDATE lead SET status = ? WHERE id = ?";
@@ -291,10 +294,10 @@ public class DatabaseManager {
     }
 
 	/**
-	 * Prints all leads currently stored in the database.
+	 * Prints all leads with their qualifications and workflow statuses
+	 * to standard output.
 	 *
-	 * This method is intended for demonstration,
-	 * validation, and debugging purposes.
+	 * @throws RuntimeException if the leads cannot be read
 	 */
 	public void printAllLeads() {
 
@@ -336,11 +339,10 @@ public class DatabaseManager {
 	}
 	
 	/**
-	 * Prints all interactions currently stored
-	 * in the database.
+	 * Prints all stored contacts with their lead IDs, messages and timestamps
+	 * to standard output.
 	 *
-	 * This method is intended for demonstration,
-	 * validation, and debugging purposes.
+	 * @throws RuntimeException if the interactions cannot be read
 	 */
 	public void printAllInteractions() {
 
@@ -384,12 +386,11 @@ public class DatabaseManager {
 	
 	
 	/**
- 	* Prints all meetings currently stored
- 	* in the database.
- 	*
- 	* This method is intended for demonstration,
- 	* validation, and debugging purposes.
- 	*/
+	 * Prints all meetings with their lead IDs, dates and statuses
+	 * to standard output.
+	 *
+	 * @throws RuntimeException if the meetings cannot be read
+	 */
 	public void printAllMeetings() {
 
 	    String sql =
@@ -432,10 +433,11 @@ public class DatabaseManager {
 	    
 	    
 	/**
- 	* Persists an interaction into the database.
- 	*
- 	* @param interaction interaction to persist
-	*/
+	 * Inserts one contact using its simulated timestamp.
+	 *
+	 * @param interaction lead ID, contact type, message and scheduled time
+	 * @throws RuntimeException if the contact cannot be stored
+	 */
 	public void saveInteraction(Interaction interaction) {
 
 	    String sql = """
@@ -487,9 +489,11 @@ public class DatabaseManager {
 	}
 
     /**
-     * Saves a meeting without changing the lead status.
+     * Inserts a meeting without changing the lead's status.
+     * Use {@link #scheduleMeeting(Meeting)} to update both in one transaction.
      *
-     * @param meeting meeting to persist
+     * @param meeting appointment to store
+     * @throws IllegalStateException if the insert fails
      */
     public void saveMeeting(Meeting meeting) {
         try (Connection conn = getConnection()) {
@@ -499,7 +503,14 @@ public class DatabaseManager {
         }
     }
 
-    /** Inserts one meeting using the caller's connection. */
+    /**
+     * Inserts one meeting on the caller's connection, leaving commit and
+     * rollback to the caller.
+     *
+     * @param conn open connection for the insert
+     * @param meeting appointment to store
+     * @throws SQLException if the insert fails or does not affect exactly one row
+     */
     private void saveMeeting(Connection conn, Meeting meeting)
             throws SQLException {
         String sql = """
@@ -517,12 +528,13 @@ public class DatabaseManager {
     }
 
     /**
-     * Saves a scheduled meeting and updates its lead in one transaction.
-     * If either write fails, both changes are rolled back.
+     * Inserts the meeting and sets the lead status to
+     * {@link LeadStatus#MEETING_SCHEDULED} in one transaction.
+     * A failed insert or status change triggers a rollback.
      *
-     * @param meeting meeting with status SCHEDULED
-     * @throws IllegalArgumentException if the meeting is not scheduled
-     * @throws IllegalStateException if the database operation fails
+     * @param meeting appointment with status {@code SCHEDULED}
+     * @throws IllegalArgumentException if the meeting has a different status
+     * @throws IllegalStateException if the lead is missing or the database operation fails
      */
     public void scheduleMeeting(Meeting meeting) {
         if (!"SCHEDULED".equals(meeting.getStatus())) {
@@ -550,7 +562,9 @@ public class DatabaseManager {
     }
 
 	/**
-	 * Removes all application data and resets SQLite auto-increment counters.
+	 * Deletes all contacts, meetings and leads, then clears SQLite's
+	 * auto-increment counters. The deletes run separately. A failure is
+	 * reported on standard error and may leave some rows already deleted.
 	 */
 	public void clearAllData() {
 

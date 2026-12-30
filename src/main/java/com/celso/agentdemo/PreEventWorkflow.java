@@ -6,8 +6,21 @@ import java.time.LocalDateTime;
 
 import java.util.List;
 
+/** Records the simulated invitation and reminders for one lead. */
 public class PreEventWorkflow {
 
+    /**
+     * Dates the invitation 30 days before the event and the reminders seven
+     * days and one day before it. All three entries use 09:00 local time.
+     * The simulation stores all three messages in one run without sending them.
+     *
+     * @param db destination for the three contacts
+     * @param leadId ID returned when the lead was saved
+     * @param event reference date and event name for the reminders
+     * @param invitation complete invitation text, personalized or from the template
+     * @return the three contacts in chronological order
+     * @throws RuntimeException if a contact cannot be stored
+     */
     public List<Interaction> execute(
             DatabaseManager db,
             long leadId,

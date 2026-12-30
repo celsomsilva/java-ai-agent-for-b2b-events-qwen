@@ -21,74 +21,65 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 
 import java.util.List;
 
+/**
+ * Sends chat messages to a local {@code llama-server}.
+ * The client preserves message roles and accepts only completed replies.
+ * The caller can use a template if a request raises {@link IllegalStateException}.
+ */
 public class LLM {
 
-/**
- * Generates a response from a Large Language Model based on a list of messages.
- *
- * This method acts as an abstraction layer between the application and the
- * underlying LLM provider. By isolating all HTTP, JSON, and prompt-handling
- * logic in a single place, the rest of the codebase remains independent from
- * any specific vendor or API format.
- *
- * The current implementation targets a local LLaMA-compatible endpoint
- * and performs a single request-response interaction per invocation.
- *
- * Benefits of this approach:
- * - Provider flexibility: the backend model or API can be replaced with minimal impact.
- * - API stability: changes in external LLM APIs are contained within this class.
- * - Testability: responses can be mocked without relying on third-party SDKs.
- * - Observability and control: logging, error handling, and execution limits are centralized.
- *
- * While the current implementation uses a locally hosted LLaMA server,
- * the design allows alternative providers or adapters to be introduced.
- *
- * @param messages list of user/system messages used to build the prompt
- * @return generated model response as plain text
- *
- * The message model used by this class is immutable,
- * ensuring safe prompt construction and predictable behavior.
- */
-
-
-	
-	
-    /**  
-     *
-     * USING LLAMA INSTEAD OF OPENAI
-     *	
-     */
-	
-
+    /** Absolute URI of the chat completions endpoint. */
     private final URI endpoint;
 
+    /** Creates a client for {@code http://localhost:8080}. */
     public LLM() {
         this(URI.create("http://localhost:8080"));
     }
 
+    /**
+     * Resolves {@code /v1/chat/completions} against a server address.
+     *
+     * @param server base URI including the scheme, host and port
+     */
     LLM(URI server) {
         this.endpoint = server.resolve("/v1/chat/completions");
     }
 
 
+    /** Shared client with a five-second connection timeout. */
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
             
+    /** JSON mapper for chat requests, responses and lead profiles. */
     private final ObjectMapper mapper = new ObjectMapper();
     
     
 
-    /*
-     * Public API (equivalent to the OpenAI SDK)
-     */
-     
+	/**
+	 * Requests a plain-text reply with a limit of 96 generated tokens.
+	 *
+	 * @param messages conversation in the order the model should read it
+	 * @return the first complete reply with surrounding whitespace removed
+	 * @throws IllegalStateException if the request fails or the reply is empty,
+	 *         truncated or malformed
+	 */
 	public String generateResponse(List<Message> messages) {
 
 	    return chat(messages, 96, null);
 	}
 	
 	
+	/**
+	 * Requests one profile using the lead schema and a 192-token limit.
+	 * The response must contain one JSON value that passes {@link LeadProfile}
+	 * validation. Extra JSON after the profile is rejected.
+	 *
+	 * @param messages instructions and business context for the model
+	 * @return validated priorities, interests and opening question
+	 * @throws IllegalStateException if the request fails or the reply cannot
+	 *         be read as a complete profile
+	 */
 	LeadProfile generateProfile(List<Message> messages) {
 
 	    String json = chat(messages, 192, profileFormat());
@@ -112,6 +103,18 @@ public class LLM {
 	}
 	
 
+	/**
+	 * Sends one non-streaming request with a 120-second request timeout.
+	 * If interrupted, the client restores the thread's interrupt flag before
+	 * reporting the failure.
+	 *
+	 * @param messages ordered conversation
+	 * @param maxTokens upper bound on generated tokens
+	 * @param format value of {@code response_format}, or {@code null} for plain text
+	 * @return content of the first completed choice
+	 * @throws IllegalStateException on a communication failure, timeout,
+	 *         interruption, HTTP status other than 200 or invalid reply
+	 */
 	private String chat(
 		List<Message> messages,
 		int maxTokens,
@@ -178,6 +181,12 @@ public class LLM {
     
     
     
+      /**
+       * Encodes each message as a separate role and content pair.
+       *
+       * @param messages conversation in prompt order
+       * @return JSON array in the same order
+       */
       private JsonNode buildChatMessages(List<Message> messages) {
 
       var chatMessages = mapper.createArrayNode();
@@ -193,8 +202,14 @@ public class LLM {
      }
 
 
-    /*
-     * Builds the Chat Completions request body.
+    /**
+     * Builds a non-streaming chat request with temperature set to zero.
+     * The optional schema applies only to structured requests.
+     *
+     * @param messages instructions and input for the model
+     * @param maxTokens upper bound on generated tokens
+     * @param format response constraint, or {@code null} to omit {@code response_format}
+     * @return serialized JSON request body
      */
     private String buildRequestBody(
             List<Message> messages,
@@ -219,6 +234,13 @@ public class LLM {
     
     
 
+    /**
+     * Defines a strict schema for two priorities, two interests and one
+     * conversation angle. {@link LeadProfile} checks the actual text and
+     * rejects duplicates within each pair.
+     *
+     * @return the {@code response_format} object for a profile request
+     */
     private static Map<String, ?> profileFormat() {
 
         var text = Map.of(
@@ -259,8 +281,14 @@ public class LLM {
         );
     }   
 
-    /*
-     *  Response parsing (REPLACES the OpenAI SDK)	
+    /**
+     * Reads the first chat choice only when its finish reason is {@code stop}.
+     * A reply marked {@code length} is discarded even if it ends in a period.
+     *
+     * @param json response body from the chat endpoint
+     * @return nonblank assistant text with surrounding whitespace removed
+     * @throws IllegalStateException if the JSON is invalid, the first choice is
+     *         missing or incomplete, or its content is empty or non-textual
      */
     private String parseResponse(String json) {
     try {

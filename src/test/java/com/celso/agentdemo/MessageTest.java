@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class MessageTest {
 
+    /** Checks that a user message retains both its role and its text. */
     @Test
     void shouldCreateValidMessage() {
 
@@ -31,6 +32,7 @@ class MessageTest {
         );
     }
 
+    /** Checks that a missing role produces an error identifying the role field. */
     @Test
     void shouldRejectNullRole() {
 
@@ -49,6 +51,7 @@ class MessageTest {
         );
     }
 
+    /** Checks that a whitespace-only role produces a role-specific error. */
     @Test
     void shouldRejectBlankRole() {
 
@@ -67,6 +70,7 @@ class MessageTest {
         );
     }
 
+    /** Checks that missing text produces an error identifying the content field. */
     @Test
     void shouldRejectNullContent() {
 
@@ -85,6 +89,7 @@ class MessageTest {
         );
     }
 
+    /** Checks that whitespace-only text produces a content-specific error. */
     @Test
     void shouldRejectBlankContent() {
 
@@ -103,6 +108,7 @@ class MessageTest {
         );
     }
 
+    /** Checks that trimming both fields preserves spaces inside the message. */
     @Test
     void shouldTrimRoleAndContent() {
 

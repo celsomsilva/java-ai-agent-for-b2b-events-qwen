@@ -1,21 +1,10 @@
 package com.celso.agentdemo;
-/**
- * LeadQualification 
- *
- * Represents the lead qualification level produced
- * by the scoring process.
- *
- * HOT:
- * High-priority lead.
- *
- * WARM:
- * Medium-priority lead.
- *
- * COLD:
- * Low-priority lead.
- */
+/** Priority assigned to a lead from its role and company size scores. */
 public enum LeadQualification {
+    /** Total below the warm threshold. */
     COLD,
+    /** Total at or above the warm threshold and below the hot threshold. */
     WARM,
+    /** Total at or above the hot threshold. */
     HOT
 }

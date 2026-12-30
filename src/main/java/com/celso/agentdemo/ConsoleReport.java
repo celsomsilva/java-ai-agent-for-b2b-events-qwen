@@ -5,17 +5,30 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
+/** Formats the current lead's score, invitation and simulated timeline for the console. */
 final class ConsoleReport {
 
+    /** English date format shared by the header and timeline. */
     private static final DateTimeFormatter DAY =
             DateTimeFormatter.ofPattern(
                     "dd MMM uuuu", Locale.ENGLISH
             );
 
+    /** Target line width, including labels and indentation. */
     private static final int WIDTH = 76;
 
+    /** Prevents instantiation of this formatting utility. */
     private ConsoleReport() {}
 
+    /**
+     * Prints the event, lead and score breakdown, then flushes the stream
+     * so the header is visible while the model runs.
+     *
+     * @param out destination for the report
+     * @param event event name, date and location
+     * @param lead recipient and employer details
+     * @param score role and company size points used to classify the lead
+     */
     static void header(
             PrintStream out,
             Event event,
@@ -53,6 +66,19 @@ final class ConsoleReport {
         out.flush();
     }
 
+    /**
+     * Prints the available talking points, any warning, the stored invitation,
+     * the timeline and the next step. Attendance appears between the two sets
+     * of contacts as a separate timeline entry.
+     *
+     * @param out destination for the report
+     * @param event source of the attendance date
+     * @param qualification determines the recommended next step
+     * @param result model suggestions and any reason for using the template
+     * @param before pre-event contacts in order, starting with the invitation
+     * @param after post-event contacts in order
+     * @param meeting source of the lead ID and the final appointment time
+     */
     static void details(
             PrintStream out,
             Event event,
@@ -136,6 +162,13 @@ final class ConsoleReport {
         });
     }
 
+    /**
+     * Prints a dated contact using its display label or the original type
+     * if the type has no label.
+     *
+     * @param out destination for the timeline
+     * @param item contact to display
+     */
     private static void interaction(
             PrintStream out,
             Interaction item
@@ -167,6 +200,13 @@ final class ConsoleReport {
         row(out, DAY.format(item.getTimestamp()), label);
     }
 
+    /**
+     * Prints a labeled row and aligns continuation lines under the text.
+     *
+     * @param out destination for the row
+     * @param label left column, empty for an additional item in the same group
+     * @param text right column to wrap
+     */
     private static void row(
             PrintStream out,
             String label,
@@ -176,6 +216,14 @@ final class ConsoleReport {
         wrap(out, "  %-21s".formatted(label), text);
     }
 
+    /**
+     * Wraps text at word boundaries, preserving blank lines and keeping long
+     * words intact even when a word exceeds the target width.
+     *
+     * @param out destination for the formatted lines
+     * @param prefix first-line label whose width sets the continuation indent
+     * @param text one line of input
+     */
     private static void wrap(
             PrintStream out,
             String prefix,

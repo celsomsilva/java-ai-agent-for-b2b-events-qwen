@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MeetingTest {
 
+    /** Checks that the constructor preserves the lead ID, appointment time and status. */
     @Test
     void shouldCreateValidMeeting() {
 
