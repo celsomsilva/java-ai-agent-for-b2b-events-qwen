@@ -1,750 +1,148 @@
-# AI Event Engagement Agent
+# Java AI Agent for B2B Events with Qwen
 
-AI-powered event engagement workflow that qualifies leads, automates pre-event and post-event communication, enriches lead profiles using a local Large Language Model (LLM), and schedules follow-up meetings.
+[Português](README_PT.md) · [Run the demo](#run-the-demo) · [Local model setup](#local-model-setup) · [Case study](docs/case-solution.md)
 
----
----
+I ran Qwen2.5-1.5B-Instruct on an **Intel Core i5-650 with 8 GB of RAM** to personalize invitations for a B2B event. In this [example](docs/sample-output.txt), the program invites Emily Carter, CTO of a healthcare company with 800 employees, to **Web Summit in Lisbon, Portugal**.
 
-Making a few adjustments this week
+Java scores the lead and schedules the follow-up. Qwen first suggests talking points based on the executive’s role, company and headcount. **Only the second request includes the event details.** Qwen then completes one sentence for the invitation using the first suggested interest. If the reply is incomplete, Java leaves that sentence out.
 
+The demo runs on the CPU without a paid AI API. It uses fictional data and records the simulation in SQLite. No email or calendar invitation is sent.
 
----
----
+The image reproduces the output for lead #9 from 29 December 2026. The dates are simulated and independent of the official Web Summit schedule.
 
+![Emily Carter scores 60 points. The report suggests a question about patient safety and shows a personalized invitation and a meeting on 8 February.](docs/demo.png)
 
+[Plain text](docs/sample-output.txt) · [Sequence diagram](docs/architecture.png)
 
-This project combines Java, Gradle, SQLite persistence, business workflow automation, and a local LLM served through an OpenAI-compatible API using `llama.cpp`.
+## Run the demo
 
----
-
-## Overview
-
-This project simulates the lifecycle of a lead captured through an event campaign.
-
-The workflow includes:
-
-- Lead Capture
-- Lead Qualification
-- SQLite Persistence
-- Pre-Event Communication
-- Event Participation
-- Post-Event Follow-Up
-- Meeting Scheduling
-- AI-Based Lead Enrichment
-- Personalized Message Generation
-
-The LLM is used locally. No paid cloud LLM API is required.
-
----
-
-## Repository Layout
-
-```
-ai-agent-demo-qwen/
-
-  README.md
-  LICENSE
-  build.gradle
-  settings.gradle
-
-  run-qwen-llamaserver.sh
-
-  docs/
-
-    architecture.png
-    printscreen1.png
-    printscreen2.png
-    printscreen3.png
-    sample-output.txt
-    case-solution.md
-
-  src/
-
-    main/
-
-      java/
-
-        com/
-          celso/
-            agentdemo/
-
-              AgentDemo.java
-              DatabaseManager.java
-
-              Lead.java
-              LeadQualification.java
-              LeadStatus.java
-
-              Interaction.java
-              Event.java
-              Meeting.java
-
-              PreEventWorkflow.java
-              PostEventWorkflow.java
-
-              PromptBuilder.java
-              Message.java
-              LLM.java
-
-    test/
-
-      java/
-
-        com/
-          celso/
-            agentdemo/
-
-              EventTest.java
-              InteractionTest.java
-              LeadQualificationTest.java
-              LeadStatusTest.java
-              LeadTest.java
-              MeetingTest.java
-              MessageTest.java
-              PromptBuilderTest.java
-```
-
-
----
-
-## Architecture
-
-```
-Landing Page -> Lead Capture -> Lead Qualification -> SQLite Database -> 
--> Pre-Event Workflow -> Event -> Post-Event Workflow -> Meeting Scheduling ->
--> LLM Enrichment -> Personalized Communication
-```
-
-AI Integration Flow:
-
-```
-Java Application -> PromptBuilder -> LLM Client -> 
--> http://localhost:8080/v1/chat/completions -> llama-server -> 
--> Qwen2.5-1.5B-Instruct  -> Generated Response  -> 
--> Lead Enrichment / Personalized Message
-```
-
-
-
-Database Schema:
-
-
-```
-Lead
-  id
-  name
-  role
-  company
-  companySize
-  qualification
-  status
-
-Interaction
-  id
-  leadId
-  type
-  message
-  timestamp
-
-Meeting
-  id
-  leadId
-  dateTime
-  status
-  
-```
-
-
-
-
-The Java application communicates with the local LLM through an OpenAI-compatible HTTP endpoint exposed by `llama-server`.
-
-
-```
-Java Application
-       |
-       v
-Local HTTP Client
-       |
-       v
-OpenAI-compatible API
-       |
-       v
-llama-server (llama.cpp)
-       |
-       v
-Qwen2.5 GGUF Model
-```
-
-
----
-
-## Requirements
-
-- Ubuntu Linux or compatible Linux distribution
-- Java 17+
-- Gradle or the included Gradle wrapper
-- Python 3
-- pip
-- Hugging Face CLI
-- llama.cpp precompiled Linux x64 release
-- Qwen2.5-1.5B-Instruct GGUF model
-
----
-
-## Security
-
-This project is intended for learning purposes.
-
-When running local LLMs or AI agents, consider following these security best practices:
-
-- Run the application from a dedicated **non-administrator** user account.
-- On Linux, avoid adding this user to the `sudo` group.
-- On Windows, use a dedicated **Standard (non-administrator)** account.
-- Prefer running the LLM server inside a Docker container or Virtual Machine whenever possible.
-- Only download models and binaries from trusted sources.
-
-Running agents with the principle of least privilege helps reduce the impact of software bugs, prompt injection attacks, or malicious code execution.
-
-### Example
-
-An AI agent is designed to perform file management tasks.
-
-If the agent misinterprets a request because of a software bug, prompt injection, or an unexpected model response, it may attempt operations beyond what was intended.
-
-**Administrator account**
-
-```
-Agent permissions:
-✓ System files
-✓ User files
-✓ Configuration files
-```
-
-**Dedicated non-administrator account**
-
-```
-Agent permissions:
-✗ System files
-✓ Files owned by the dedicated account
-✗ Other users' files
-```
-
-Using a dedicated non-administrator account limits the impact of mistakes by restricting what the agent is allowed to access.
-
-
-### Optional: Run the LLM in Docker
-
-Instead of running the model directly on the host operating system, you may choose to run your LLM server inside a Docker container.
-
-This provides an additional isolation layer and makes environment management easier.
-
-```
-Host -> Java Agent / Docker -> LLM Server
-```
-
-The Java application communicates with the LLM through its OpenAI-compatible HTTP API exactly as before.
-
----
-
-## 1. Install Java and Basic Tools
+Use **JDK 17** and the Gradle Wrapper included in this repository. The first build downloads Gradle and the Java dependencies. On Linux Mint or Ubuntu, install the prerequisites if needed.
 
 ```bash
 sudo apt update
-sudo apt install -y openjdk-17-jdk python3 python3-pip curl tar
+sudo apt install git openjdk-17-jdk curl tar
 ```
 
-Verify Java:
+For a fresh checkout, run the following commands. If you already have a copy, start in its root directory.
+
+```bash
+git clone https://github.com/celsomsilva/java-ai-agent-for-b2b-events-qwen.git
+cd java-ai-agent-for-b2b-events-qwen
+```
 
 ```bash
 java -version
+./gradlew clean build
+./gradlew -q run
 ```
 
-Expected: Java 17 or higher.
+With [Qwen running](#local-model-setup) on port 8080, the program requests a profile and a discussion sentence. With no server listening, you can still try the workflow. Look for `Basic invitation (template)`. **Each normal run adds a lead, six interactions and a meeting** to `agent.db` in the project directory, including runs that use the template.
 
----
-
-## 2. Install Hugging Face CLI
-
-Install the Hugging Face command line tools:
+To inspect all stored records without creating a new lead or calling Qwen, use the history command.
 
 ```bash
-pip install -U "huggingface_hub[cli]"
+./gradlew -q run --args="--history"
 ```
 
-Depending on your environment, the command may also be:
+The event date is 30 days after the run date. Lead IDs, dates and model suggestions can differ from the example. The program calculates the whole timeline during one run.
+
+## Local model setup
+
+If you already have the GGUF file and `llama-server`, skip to [Start the server](#start-the-server).
+
+### Get the model
+
+The example uses the [Q5_K_M file published by Qwen](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/main). If you need the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli), install it in a virtual environment. The Java application itself does not use Python.
 
 ```bash
-pip3 install -U "huggingface_hub[cli]"
+sudo apt install python3-venv
+python3 -m venv "$HOME/.venvs/qwen-hf"
+source "$HOME/.venvs/qwen-hf/bin/activate"
+python -m pip install -U huggingface_hub
 ```
 
-Verify the installation:
-
 ```bash
-huggingface-cli --help
-```
-
-or:
-
-```bash
-hf --help
-```
-
-If the command is installed in the local user directory, you may see something like:
-
-
-/home/your-user/.local/bin/hf
-
-
-If the command is not found, add the local bin directory to your PATH:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-To make it permanent:
-
-```bash
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
-```
-
----
-
-## 3. Download Qwen2.5 GGUF Model
-
-Create a local directory for models:
-
-```bash
-mkdir -p ~/models
-```
-
-Download the GGUF model used in this project:
-
-```bash
-huggingface-cli download \
-  Qwen/Qwen2.5-1.5B-Instruct-GGUF \
+mkdir -p "$HOME/models"
+hf download Qwen/Qwen2.5-1.5B-Instruct-GGUF \
   qwen2.5-1.5b-instruct-q5_k_m.gguf \
-  --local-dir ~/models \
-  --local-dir-use-symlinks False
+  --local-dir "$HOME/models"
 ```
 
-Verify that the model was downloaded:
+### Get llama.cpp
+
+Download a compatible Linux CPU build from the [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases). The example below uses build `b9490`. Adjust the archive name and the extracted directory for your build.
 
 ```bash
-ls ~/models
+mkdir -p "$HOME/Downloads/llama.cpp"
+tar -xzf "$HOME/Downloads/llama-b9490-bin-ubuntu-x64.tar.gz" \
+  -C "$HOME/Downloads/llama.cpp"
 ```
 
-Expected file:
+### Start the server
 
-
-qwen2.5-1.5b-instruct-q5_k_m.gguf
-
-
-This is the model file used by the local `llama-server`.
-
----
-
-## 4. Download llama.cpp
-
-This project uses `llama.cpp` only as the local inference runtime.
-
-Download a precompiled Linux x64 release from the official llama.cpp releases page:
-
-
-https://github.com/ggml-org/llama.cpp/releases
-
-
-Example file tested:
-
-
-llama-b9490-bin-ubuntu-x64.tar.gz
-
-
-The exact build number may change over time. Any recent Linux x64 precompiled release containing `llama-server` should work.
-
-Go to your Downloads directory:
+In terminal 1, start in the repository root. The [included script](run-qwen-llamaserver.sh) calls `./llama-server` relative to the current working directory. Run it from the directory containing the binary.
 
 ```bash
-cd ~/Downloads
+repo_dir="$PWD"
+cd "$HOME/Downloads/llama.cpp/llama-b9490" &&
+  bash "$repo_dir/run-qwen-llamaserver.sh"
 ```
 
-Extract the downloaded file:
+The script uses port `8080`, a context size of `2048` and four threads. Keep this terminal open. In terminal 2, from the project root, check which model the server reports.
 
 ```bash
-tar -xzf llama-b9490-bin-ubuntu-x64.tar.gz
+curl -fsS http://127.0.0.1:8080/v1/models
 ```
 
-If you downloaded another build, replace the filename accordingly:
+If the endpoint shows an alias, check the GGUF filename in the server startup log. The heading `Suggested talking points` stays the same regardless of the model. After confirming the model, run `./gradlew -q run`.
+
+To check the chat endpoint without writing a lead to SQLite, send a short request directly to the [local server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
 
 ```bash
-tar -xzf llama-bXXXX-bin-ubuntu-x64.tar.gz
+curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"local-qwen","messages":[{"role":"user","content":"Say hello."}],"max_tokens":24}'
 ```
 
-Enter the extracted directory:
+## How it works
+
+| Component | Responsibility |
+| --- | --- |
+| [AgentDemo](src/main/java/com/celso/agentdemo/AgentDemo.java) | Scores the lead, assembles the invitation and calculates the meeting date. |
+| [PromptBuilder](src/main/java/com/celso/agentdemo/PromptBuilder.java) and [LLM](src/main/java/com/celso/agentdemo/LLM.java) | Send separate system and user messages to `POST /v1/chat/completions`. The first call requests a JSON profile. The second adds the event details and the first suggested interest. |
+| [LeadProfile](src/main/java/com/celso/agentdemo/LeadProfile.java) | Checks the two priorities, two interests and discussion question. The topics are suggestions. The program cannot verify a company’s needs. |
+| [PreEventWorkflow](src/main/java/com/celso/agentdemo/PreEventWorkflow.java) and [PostEventWorkflow](src/main/java/com/celso/agentdemo/PostEventWorkflow.java) | Calculate contact dates relative to the event. |
+| [DatabaseManager](src/main/java/com/celso/agentdemo/DatabaseManager.java) | Associates every interaction and meeting with the ID assigned by SQLite. |
+| [ConsoleReport](src/main/java/com/celso/agentdemo/ConsoleReport.java) | Prints the current run, including any reason for using a template. |
+
+The [case study](docs/case-solution.md) explains the scoring rules, failure handling and how to check the saved data.
+
+## Tests and troubleshooting
 
 ```bash
-cd llama-b9490
+./gradlew test --rerun-tasks
+xdg-open build/reports/tests/test/index.html
 ```
 
-or, depending on the release structure:
+The tests use local HTTP responses and temporary databases. You can run them with the model server stopped.
 
-```bash
-cd llama-bXXXX
-```
+[GitHub Actions](.github/workflows/tests.yml) runs the test suite on pushes and pull requests to `main` using JDK 17.
 
-Verify that `llama-server` exists:
+The client allows 5 seconds to connect and sets a 120-second timeout on each model request. If a request times out, Java uses the basic invitation.
 
-```bash
-ls
-```
+SQLite saves the meeting and updates the lead status in one transaction. The test `rollsBackMeetingWhenStatusUpdateFails` forces SQLite to reject the update and checks that the lead remains `QUALIFIED` with no meeting.
 
-Expected important files:
+| Symptom | What to check |
+| --- | --- |
+| `./gradlew: Permission denied` | Run `chmod +x gradlew` in the project root. |
+| Gradle cannot find Java 17 | Run `./gradlew -q javaToolchains` and look for a JDK with language version 17. |
+| `./llama-server: No such file or directory` | Check the directory containing the binary and the model path in the script. |
+| Port 8080 is busy | Inspect `ss -ltnp 'sport = :8080'`. If you used Ctrl+Z, check `jobs` in that shell. For example, `fg %1` resumes job 1 if it is the server. |
+| `Profile unavailable` | Check the server log and its support for structured JSON responses. |
+| `Personalization skipped` | The profile was available, but Java rejected the second reply. A response cut short by the token limit is discarded. |
 
+## Author and license
 
-llama-server
-llama-cli
-llama-run
-libllama.so
-libggml.so
+[Celso M. Silva](https://github.com/celsomsilva) · Electrical and Computer Engineering, UERJ · Data Science and Analytics, USP
 
-
-Test the executable:
-
-```bash
-./llama-server --help
-```
-
----
-
-## 5. Create the Qwen Server Script
-
-Inside the extracted `llama.cpp` directory, create a script named:
-
-
-run_qwenllama.sh
-
-
-Example:
-
-```bash
-nano run_qwenllama.sh
-```
-
-Paste:
-
-```bash
-#!/bin/bash
-
-./llama-server \
-  --model ~/models/qwen2.5-1.5b-instruct-q5_k_m.gguf \
-  --port 8080 \
-  --ctx-size 2048 \
-  --threads 4 \
-  --temp 0.2
-```
-
-Save the file and make it executable:
-
-```bash
-chmod +x run_qwenllama.sh
-```
-
-Run the server:
-
-```bash
-./run_qwenllama.sh
-```
-
-The server should start on:
-
-
-http://localhost:8080
-
-
-Keep this terminal open while running the Java application.
-
----
-
-## 6. Test the Local LLM Server
-
-Open another terminal and test the server:
-
-```bash
-curl http://localhost:8080/v1/models
-```
-
-You should receive a JSON response from the local server.
-
-You can also test a chat completion:
-
-```bash
-curl http://localhost:8080/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "local-qwen",
-    "messages": [
-      {
-        "role": "user",
-        "content": "Say hello in one short sentence."
-      }
-    ],
-    "temperature": 0.2
-  }'
-```
-
-If the server returns a generated answer, the local LLM is working.
-
----
-
-## 7. Project Directory Example
-
-Example local setup:
-
-
-~/Downloads/llama-b9490
-llama-server
-llama-cli
-run_qwenllama.sh
-
-~/models
-qwen2.5-1.5b-instruct-q5_k_m.gguf
-
-~/githubReps/ai-agent-demo
-build.gradle
-settings.gradle
-src
-gradlew
-README.md
-
-
-The important point is:
-
-- `llama-server` runs from the llama.cpp directory.
-- The Qwen GGUF file stays in `~/models`.
-- The Java project connects to `http://localhost:8080`.
-
----
-
-## 8. Running the Java Application
-
-Open a new terminal and enter the project directory:
-
-```bash
-cd ~/githubReps/ai-agent-demo
-```
-
-Build the project:
-
-```bash
-./gradlew build
-```
-
-Run the tests:
-
-```bash
-./gradlew test
-```
-
-Run the application:
-
-```bash
-./gradlew run
-```
-
----
-
-## 9. Expected Execution Flow
-
-When the local LLM server is running and the Java application is executed with:
-
-```bash
-./gradlew run
-```
-
-the application should execute the simulated event engagement workflow.
-
-The expected flow is similar to:
-
-```
-Lead captured -> Lead qualified -> Lead persisted in SQLite -> 
-
--> Pre-event communication generated -> Event participation simulated ->
-
--> Post-event follow-up generated -> Meeting scheduling simulated -> 
-
--> Lead profile enriched with local LLM  -> Personalized message generated ->
-
--> Workflow completed
-```
-
-
-The exact output may vary depending on the current implementation and the model response, but the application should complete without connection errors.
-
----
-
-## 10. Troubleshooting
-
-### Problem: `huggingface-cli: command not found`
-
-Check if the command was installed in the local user directory:
-
-```bash
-which hf
-which huggingface-cli
-```
-
-If needed:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
----
-
-### Problem: `llama-server: No such file or directory`
-
-Make sure you are inside the extracted llama.cpp directory:
-
-```bash
-pwd
-ls
-```
-
-The directory must contain:
-
-
-llama-server
-
-
----
-
-### Problem: Model file not found
-
-Check if the model exists:
-
-```bash
-ls ~/models
-```
-
-Expected:
-
-
-qwen2.5-1.5b-instruct-q5_k_m.gguf
-
-
-If the file is somewhere else, either move it to `~/models` or update the script:
-
-```bash
---model /path/to/qwen2.5-1.5b-instruct-q5_k_m.gguf
-```
-
----
-
-### Problem: Java application cannot connect to the LLM
-
-Make sure the LLM server is running:
-
-```bash
-curl http://localhost:8080/v1/models
-```
-
-If this fails, start the server again:
-
-```bash
-cd ~/Downloads/llama-b9490
-./run_qwenllama.sh
-```
-
----
-
-### Problem: Port 8080 already in use
-
-Find the process:
-
-```bash
-lsof -i :8080
-```
-
-Stop it or change the port in the script and in the Java application configuration.
-
----
-
-## 11. Notes About Models
-
-This project was tested with:
-
-
-Qwen2.5-1.5B-Instruct GGUF
-qwen2.5-1.5b-instruct-q5_k_m.gguf
-
-
-Other local GGUF instruction models may also work, but outputs may vary.
-
-Example alternative model that may exist in the local model directory:
-
-
-tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
-
-
-For this project, Qwen2.5 is preferred because it generally provides better instruction-following behavior than very small older models.
-
----
-
-## 12. Main Commands Summary
-
-Install Hugging Face CLI:
-
-```bash
-pip install -U "huggingface_hub[cli]"
-```
-
-Download Qwen:
-
-```bash
-huggingface-cli download \
-  Qwen/Qwen2.5-1.5B-Instruct-GGUF \
-  qwen2.5-1.5b-instruct-q5_k_m.gguf \
-  --local-dir ~/models \
-  --local-dir-use-symlinks False
-```
-
-Download and extract llama.cpp:
-
-```bash
-cd ~/Downloads
-tar -xzf llama-b9490-bin-ubuntu-x64.tar.gz
-cd llama-b9490
-```
-
-Run Qwen with llama-server:
-
-```bash
-./run_qwenllama.sh
-```
-
-Run the Java project:
-
-```bash
-cd ~/githubReps/ai-agent-demo
-./gradlew build
-./gradlew test
-./gradlew run
-```
----
-
-## Author
-
-This project was developed by an engineer and data scientist with a background in:
-
-* Postgraduate degree in **Data Science and Analytics (USP)**
-* Bachelor of **Science in Electrical and Computer Engineering (UERJ)**
-* Special interest in statistical models, interpretability, and applied AI
-* Strong interest in algorithmic reasoning, correctness, and performance evaluation
-
----
-
-## Contact
-
-* [LinkedIn](https://linkedin.com/in/celso-m-silva)
-* Or open an [issue](https://github.com/celsomsilva/ai-agent-demo-qwen/issues)
+[LinkedIn](https://linkedin.com/in/celso-m-silva) · [Issues](https://github.com/celsomsilva/java-ai-agent-for-b2b-events-qwen/issues) · [MIT license](LICENSE)
