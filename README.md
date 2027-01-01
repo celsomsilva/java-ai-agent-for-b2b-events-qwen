@@ -1,5 +1,14 @@
 # Java AI Agent for B2B Events
 
+---
+---
+
+Making some adjustments
+
+---
+---
+
+
 This Java application simulates how a sales team qualifies a lead, sends an invitation to a B2B event and follows up after the event.
 
 I used SQLite to keep the contact history and Qwen2.5-1.5B-Instruct to personalize the invitations. I ran Qwen locally with `llama.cpp` on an Intel Core i5-650 with 8 GB of RAM. No GPU or paid API key was needed.
